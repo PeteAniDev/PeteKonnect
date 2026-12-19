@@ -55,6 +55,7 @@ public static class Web
     public static async Task<string?> PageAsync(HttpClient http, string? address, CancellationToken ct)
     {
         if (Links.ToWebUri(address) is not Uri uri) return null;
+        if (Links.IsBilibili(uri.Host)) return null; // Bilibili refuses automated reading, so the app never tries
         try
         {
             using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);

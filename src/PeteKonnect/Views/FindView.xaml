@@ -17,6 +17,8 @@
                         <TextBlock Text="Where" Style="{StaticResource SectionHeader}"/>
                         <CheckBox x:Name="YouTubeCheck" Content="YouTube" Margin="0,3" Click="Criteria_Changed"/>
                         <CheckBox x:Name="TwitchCheck" Content="Twitch" Margin="0,3" Click="Criteria_Changed"/>
+                        <CheckBox x:Name="BilibiliCheck" Content="Bilibili (AI web search, takes a few minutes)" Margin="0,3" Click="Criteria_Changed"
+                                  ToolTip="Bilibili doesn't let apps search it. The AI looks for its creators through web search, so there are no follower counts or email addresses."/>
                         <CheckBox x:Name="PressCheck" Content="Press (AI web search, takes a few minutes)" Margin="0,3" IsChecked="True" Click="Criteria_Changed"/>
                         <TextBlock Text="Country" Style="{StaticResource SectionHeader}"/>
                         <ComboBox x:Name="CountryBox" SelectionChanged="Country_Changed"/>

@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             if (options.Snapshot is not null) await SnapshotAsync();
-            else await _app.RefreshStatsAsync(null, default);
+            else { _ = _app.UpdateLanguagesAsync(); await _app.RefreshStatsAsync(null, default); }
         };
     }
 
@@ -154,6 +154,7 @@ public partial class MainWindow : Window
         var row = _app.Rows.FirstOrDefault(r => r.Name == _options.Contact);
         if (_options.Tab == "emails" && row is not null) _emails.WriteTo(row);
         if (_options.Tab == "templates") _emails.ShowTemplates();
+        await _app.UpdateLanguagesAsync();
         if (_options.Find is string places) await _find.RunAsync(places, _options.Country);
         FrameworkElement picture = RootGrid;
         Window? dialog = _options.Dialog switch { "settings" => new SettingsWindow(_app), "game" => GameWindow.Preview(_app), "keys" when row is not null => new ContactKeysWindow(_app, row), _ => null };

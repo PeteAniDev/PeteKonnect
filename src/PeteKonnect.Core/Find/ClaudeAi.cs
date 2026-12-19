@@ -4,10 +4,13 @@ using System.Text.Json;
 
 namespace PeteKonnect.Core.Find;
 
+/// <summary>What the AI may do besides answering.</summary>
+public enum AiWeb { None, Search, SearchAndRead }
+
 public interface IAi
 {
-    /// <summary>Asks for an answer in the shape of a JSON schema. With <paramref name="web"/>, the AI may search and read the web, and nothing else.</summary>
-    Task<JsonElement> AskAsync(string system, string prompt, string schema, bool web, CancellationToken ct);
+    /// <summary>Asks for an answer in the shape of a JSON schema.</summary>
+    Task<JsonElement> AskAsync(string system, string prompt, string schema, AiWeb web, CancellationToken ct);
 }
 
 /// <summary>Runs the Claude Code that is installed on this computer, with the account it is signed in to.</summary>
@@ -25,7 +28,7 @@ public sealed class ClaudeAi(string model) : IAi
         return null;
     }
 
-    public async Task<JsonElement> AskAsync(string system, string prompt, string schema, bool web, CancellationToken ct)
+    public async Task<JsonElement> AskAsync(string system, string prompt, string schema, AiWeb web, CancellationToken ct)
     {
         var exe = FindExe() ?? throw new FindException("Claude Code wasn't found on this computer, so the AI steps can't run.");
         // An empty folder and no settings: the answer doesn't depend on the user's own projects, memory or tools.
@@ -38,15 +41,15 @@ public sealed class ClaudeAi(string model) : IAi
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
-            string tools = web ? "WebSearch,WebFetch" : "";
+            string tools = web switch { AiWeb.Search => "WebSearch", AiWeb.SearchAndRead => "WebSearch,WebFetch", _ => "" };
             foreach (var a in new[] { "-p", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", "--tools", tools,
                 "--system-prompt", system, "--json-schema", schema }) info.ArgumentList.Add(a);
-            if (web) { info.ArgumentList.Add("--allowedTools"); info.ArgumentList.Add(tools); }
+            if (web != AiWeb.None) { info.ArgumentList.Add("--allowedTools"); info.ArgumentList.Add(tools); }
             if (model.Length > 0) { info.ArgumentList.Add("--model"); info.ArgumentList.Add(model); }
 
             using var process = Process.Start(info) ?? throw new FindException("Claude Code couldn't be started.");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMinutes(web ? 15 : 5));
+            timeout.CancelAfter(TimeSpan.FromMinutes(web == AiWeb.None ? 5 : 15));
             try
             {
                 var output = process.StandardOutput.ReadToEndAsync(timeout.Token);

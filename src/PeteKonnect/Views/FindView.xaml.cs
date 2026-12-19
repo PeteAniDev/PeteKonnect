@@ -39,17 +39,27 @@ public partial class FindView : UserControl
     {
         _app = app;
         InitializeComponent();
-        CountryBox.ItemsSource = Country.All.Select(c => c.Name).Prepend(AnyCountry).ToList();
-        CountryBox.SelectedIndex = 0;
         YouTubeCheck.IsChecked = _app.Settings.YouTubeApiKey.Length > 0;
         TwitchCheck.IsChecked = _app.Settings.TwitchClientSecret.Length > 0;
         _app.Reloaded += LoadGame;
+        _app.LanguagesChanged += LoadCountries;
         IsVisibleChanged += (_, _) => { if (IsVisible) UpdateQuota(); };
         LoadGame();
     }
 
-    Country? SelectedCountry => Country.All.FirstOrDefault(c => c.Name == CountryBox.SelectedItem as string);
+    List<Country> _countries = new();
+    Country? SelectedCountry => _countries.FirstOrDefault(c => c.Name == CountryBox.SelectedItem as string);
     List<string> SelectedGenres => GenrePanel.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+
+    /// <summary>Offers only countries whose language is listed on the game's Steam page.</summary>
+    void LoadCountries()
+    {
+        var selected = CountryBox.SelectedItem as string;
+        _countries = Country.ForLanguages(_app.Game?.Languages ?? "");
+        CountryBox.ItemsSource = _countries.Select(c => c.Name).Prepend(AnyCountry).ToList();
+        CountryBox.SelectedItem = _countries.Any(c => c.Name == selected) ? selected : AnyCountry;
+        ShowCountryHint();
+    }
 
     void LoadGame()
     {
@@ -62,6 +72,7 @@ public partial class FindView : UserControl
             _gameId = game?.Id;
             ShowResults([], null);
         }
+        LoadCountries();
         if (!SimilarBox.IsKeyboardFocused) SimilarBox.Text = game?.SimilarGames ?? "";
         var ticked = SelectedGenres;
         GenrePanel.Children.Clear();
@@ -88,9 +99,11 @@ public partial class FindView : UserControl
         return new FindRequest
         {
             Game = _app.Game!, Country = SelectedCountry, Genres = SelectedGenres, Audience = audience, YouTube = YouTubeCheck.IsChecked == true, Twitch = TwitchCheck.IsChecked == true,
-            Press = PressCheck.IsChecked == true, KnownPress = _app.Rows.Where(r => r.Contact.Type == ContactType.Press && r.Name.Length > 0).Select(r => r.Name).ToList(),
+            Bilibili = BilibiliCheck.IsChecked == true && BilibiliCheck.IsEnabled, Press = PressCheck.IsChecked == true, KnownPress = Known(ContactType.Press), KnownBilibili = Known(ContactType.Bilibili),
         };
     }
+
+    List<string> Known(ContactType type) => _app.Rows.Where(r => r.Contact.Type == type && r.Name.Length > 0).Select(r => r.Name).ToList();
 
     void UpdateQuota()
     {
@@ -102,11 +115,16 @@ public partial class FindView : UserControl
 
     void Criteria_Changed(object sender, RoutedEventArgs e) => UpdateQuota();
 
-    void Country_Changed(object sender, SelectionChangedEventArgs e)
+    void Country_Changed(object sender, SelectionChangedEventArgs e) => ShowCountryHint();
+
+    void ShowCountryHint()
     {
-        CountryHint.Text = SelectedCountry is Country c
-            ? $"YouTube channels that don't say their country are kept and shown as Unknown. Twitch has no country, so it goes by language ({c.Language})." : "";
-        CountryHint.Visibility = CountryHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var country = SelectedCountry;
+        BilibiliCheck.IsEnabled = country is null || country.LanguageCode == "zh"; // a Chinese site
+        CountryHint.Text = country is not null
+            ? $"YouTube channels that don't say their country are kept and shown as Unknown. Twitch has no country, so it goes by language ({country.Language})."
+            : _countries.Count > 0 ? "Lists the countries whose language is on your Steam page."
+            : _app.Game?.SteamAppId is null ? "To list countries, add the game's Steam link under Edit this game." : "Countries appear once the languages on your Steam page could be read.";
     }
 
     void Similar_TextChanged(object sender, TextChangedEventArgs e) { if (SimilarBox.IsKeyboardFocused) StoreSimilar(); }
@@ -164,7 +182,7 @@ public partial class FindView : UserControl
     {
         StoreSimilar();
         var request = MakeRequest();
-        if (!request.YouTube && !request.Twitch && !request.Press) { ShowResults([], "Tick YouTube, Twitch or Press first."); return; }
+        if (!request.YouTube && !request.Twitch && !request.Bilibili && !request.Press) { ShowResults([], "Tick YouTube, Twitch, Bilibili or Press first."); return; }
         if (HighCheck.IsChecked != true && MediumCheck.IsChecked != true && LowCheck.IsChecked != true) { ShowResults([], "Tick at least one audience size."); return; }
         using var cts = new CancellationTokenSource();
         long gameId = request.Game.Id;
@@ -219,7 +237,8 @@ public partial class FindView : UserControl
     /// <summary>For automated checks: runs a search with these places and waits for it.</summary>
     public Task RunAsync(string places, string? country)
     {
-        (YouTubeCheck.IsChecked, TwitchCheck.IsChecked, PressCheck.IsChecked) = (places.Contains("youtube"), places.Contains("twitch"), places.Contains("press"));
+        (YouTubeCheck.IsChecked, TwitchCheck.IsChecked) = (places.Contains("youtube"), places.Contains("twitch"));
+        (BilibiliCheck.IsChecked, PressCheck.IsChecked) = (places.Contains("bilibili"), places.Contains("press"));
         if (country is not null) CountryBox.SelectedItem = country;
         return FindAsync();
     }

@@ -24,6 +24,26 @@ public sealed record Country(string Name, string Code, string Language, string L
         new("United Kingdom", "GB", "English", "en"), new("United States", "US", "English", "en"), new("Vietnam", "VN", "Vietnamese", "vi"),
     ];
 
+    static readonly (string Steam, string Language, string Code)[] LatinAmerica = [("Spanish - Latin America", "Spanish", "es")];
+
+    /// <summary>Steam's names for languages, where they differ from the country's, and the other languages of a country.</summary>
+    static readonly Dictionary<string, (string Steam, string Language, string Code)[]> SteamNames = new()
+    {
+        ["CN"] = [("Simplified Chinese", "Chinese", "zh")], ["TW"] = [("Traditional Chinese", "Chinese", "zh")], ["HK"] = [("Traditional Chinese", "Chinese", "zh")],
+        ["ES"] = [("Spanish - Spain", "Spanish", "es")], ["PT"] = [("Portuguese - Portugal", "Portuguese", "pt"), ("Portuguese", "Portuguese", "pt")], ["BR"] = [("Portuguese - Brazil", "Portuguese", "pt")],
+        ["AR"] = LatinAmerica, ["CL"] = LatinAmerica, ["CO"] = LatinAmerica, ["MX"] = LatinAmerica,
+        ["BE"] = [("Dutch", "Dutch", "nl"), ("French", "French", "fr")], ["CA"] = [("English", "English", "en"), ("French", "French", "fr")],
+        ["CH"] = [("German", "German", "de"), ("French", "French", "fr"), ("Italian", "Italian", "it")], ["SG"] = [("English", "English", "en"), ("Simplified Chinese", "Chinese", "zh")],
+    };
+
+    /// <summary>The countries whose language is listed on a game's Steam page, each with the first such language.</summary>
+    public static List<Country> ForLanguages(string steamLanguages)
+    {
+        var listed = steamLanguages.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return All.SelectMany(c => (SteamNames.GetValueOrDefault(c.Code) ?? [(c.Language, c.Language, c.LanguageCode)])
+            .Where(l => listed.Contains(l.Steam)).Take(1).Select(l => c with { Language = l.Language, LanguageCode = l.Code })).ToList();
+    }
+
     /// <summary>The country's name for a two-letter code; the code itself when it isn't known.</summary>
     public static string NameOf(string code)
     {

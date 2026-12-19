@@ -57,6 +57,27 @@ public class LiveTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
     }
 
+    /// <summary>Keeps the raw answer, to see what the app left out.</summary>
+    sealed class RecordingAi(IAi ai) : IAi
+    {
+        public async Task<JsonElement> AskAsync(string system, string prompt, string schema, AiWeb web, CancellationToken ct)
+        {
+            var answer = await ai.AskAsync(system, prompt, schema, web, ct);
+            Save("bilibili-raw.json", answer);
+            return answer;
+        }
+    }
+
+    [LiveFact]
+    public async Task Bilibili_creators_are_found_by_web_search()
+    {
+        var finder = new Finder(null, null, new RecordingAi(new ClaudeAi("sonnet")), Web.PublicClient(), new());
+        var game = new Game { Name = "Desktop Plinko", Genres = "Idler, Incremental", Description = "An idle incremental plinko game that sits in the corner of your screen.", SimilarGames = "Ball x Pit\nPeglin\nRusty's Retirement\nDesktop Mate" };
+        var result = await finder.FindAsync(new FindRequest { Game = game, Bilibili = true }, null, DateTime.Now, default);
+        Save("bilibili.json", new { result.Problems, Found = result.Candidates.Select(c => new { c.Contact.Name, c.Contact.PrimaryMedia, Audience = Labels.Of(c.Contact.Audience), Coverability = Labels.Of(c.Coverability), c.Contact.Notes, c.Contact.SimilarCovered, c.Check }) });
+        Assert.NotEmpty(result.Candidates);
+    }
+
     static void Save(string name, object value) => File.WriteAllText(Path.Combine(Output!, name),
         JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 }

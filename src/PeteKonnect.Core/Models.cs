@@ -6,7 +6,7 @@ public enum Rating { Low, Medium, High }
 /// <summary>In the order a contact moves through them.</summary>
 public enum ContactStatus { HaventContacted, ReadyToContact, Contacted, Reminder, ExtraReminder, Replied, Covered }
 
-public enum ContactType { Other, YouTube, Twitch, Press }
+public enum ContactType { Other, YouTube, Twitch, Press, Bilibili }
 
 public enum TemplateKind { FirstContact, Reminder, ExtraReminder }
 
@@ -64,6 +64,8 @@ public sealed class Game
     public string Genres { get; set; } = "";
     /// <summary>One per line; "Name | other name" gives another spelling to search for.</summary>
     public string SimilarGames { get; set; } = "";
+    /// <summary>The languages listed on the Steam page, in Steam's words, comma separated. They decide which countries Find offers.</summary>
+    public string Languages { get; set; } = "";
 }
 
 /// <summary>A creator or press outlet. Shared by every game.</summary>

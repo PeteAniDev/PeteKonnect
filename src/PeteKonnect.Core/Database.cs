@@ -26,9 +26,8 @@ public sealed class Database : IDisposable
     void Migrate()
     {
         long version = Count("PRAGMA user_version");
-        if (version > 1) throw new InvalidOperationException("This database was made by a newer PeteKonnect. Update the app to open it.");
-        if (version == 1) return;
-        InTransaction(() => Run("""
+        if (version > 2) throw new InvalidOperationException("This database was made by a newer PeteKonnect. Update the app to open it.");
+        if (version == 0) InTransaction(() => Run("""
             CREATE TABLE games (
                 id INTEGER PRIMARY KEY, name TEXT NOT NULL, steam_app_id INTEGER, store_url TEXT NOT NULL DEFAULT '',
                 description TEXT NOT NULL DEFAULT '', genres TEXT NOT NULL DEFAULT '', similar_games TEXT NOT NULL DEFAULT '');
@@ -53,6 +52,7 @@ public sealed class Database : IDisposable
             CREATE TABLE views (id INTEGER PRIMARY KEY, name TEXT NOT NULL, filter TEXT NOT NULL);
             PRAGMA user_version = 1;
             """));
+        if (version < 2) InTransaction(() => Run("ALTER TABLE games ADD COLUMN languages TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2;"));
     }
 
     /// <summary>Runs several changes as one: either all are saved or none.</summary>
@@ -94,16 +94,16 @@ public sealed class Database : IDisposable
     public List<Game> Games() => Query("SELECT * FROM games ORDER BY id", r => new Game
     {
         Id = r.Long("id"), Name = r.Text("name"), SteamAppId = r.LongOrNull("steam_app_id"), StoreUrl = r.Text("store_url"),
-        Description = r.Text("description"), Genres = r.Text("genres"), SimilarGames = r.Text("similar_games"),
+        Description = r.Text("description"), Genres = r.Text("genres"), SimilarGames = r.Text("similar_games"), Languages = r.Text("languages"),
     });
 
     public void Save(Game g)
     {
-        (string, object?)[] p = [("$name", g.Name), ("$app", g.SteamAppId), ("$url", g.StoreUrl), ("$desc", g.Description), ("$genres", g.Genres), ("$similar", g.SimilarGames)];
+        (string, object?)[] p = [("$name", g.Name), ("$app", g.SteamAppId), ("$url", g.StoreUrl), ("$desc", g.Description), ("$genres", g.Genres), ("$similar", g.SimilarGames), ("$languages", g.Languages)];
         if (g.Id == 0)
-            g.Id = Insert("INSERT INTO games (name, steam_app_id, store_url, description, genres, similar_games) VALUES ($name, $app, $url, $desc, $genres, $similar)", p);
+            g.Id = Insert("INSERT INTO games (name, steam_app_id, store_url, description, genres, similar_games, languages) VALUES ($name, $app, $url, $desc, $genres, $similar, $languages)", p);
         else
-            Run("UPDATE games SET name=$name, steam_app_id=$app, store_url=$url, description=$desc, genres=$genres, similar_games=$similar WHERE id=$id", [.. p, ("$id", g.Id)]);
+            Run("UPDATE games SET name=$name, steam_app_id=$app, store_url=$url, description=$desc, genres=$genres, similar_games=$similar, languages=$languages WHERE id=$id", [.. p, ("$id", g.Id)]);
     }
 
     /// <summary>Deletes a game with its templates and statuses. Refused while it has Steam keys.</summary>

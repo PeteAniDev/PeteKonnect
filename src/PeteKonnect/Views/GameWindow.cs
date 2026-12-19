@@ -14,6 +14,7 @@ public sealed class GameWindow : Window
     readonly TextBox _link, _name, _genres, _description, _similar;
     readonly TextBlock _message = Ui.Hint("", 6);
     readonly Button _load;
+    string? _loadedLanguages;
     readonly CancellationTokenSource _closed = new();
 
     GameWindow(AppState app, Game game)
@@ -57,7 +58,8 @@ public sealed class GameWindow : Window
         {
             var g = await _app.Steam.LoadAsync(id, _closed.Token);
             (_link.Text, _name.Text, _genres.Text, _description.Text) = (g.StoreUrl, g.Name, g.Genres, g.Description);
-            _message.Text = "Loaded from Steam.";
+            _loadedLanguages = g.Languages;
+            _message.Text = $"Loaded from Steam. Languages on the page: {g.Languages}.";
         }
         catch (FindException ex) { _message.Text = ex.Message; }
         catch (OperationCanceledException) { }
@@ -68,7 +70,11 @@ public sealed class GameWindow : Window
     {
         if (_name.Text.Trim().Length == 0) { _message.Text = "The game needs a name."; return; }
         _game.Name = _name.Text.Trim();
-        _game.SteamAppId = SteamStore.ParseAppId(_link.Text);
+        var appId = SteamStore.ParseAppId(_link.Text);
+        // With another link that wasn't loaded, the old page's languages don't apply. They are read again after saving.
+        if (appId != _game.SteamAppId) _game.Languages = "";
+        if (_loadedLanguages is not null) _game.Languages = _loadedLanguages;
+        _game.SteamAppId = appId;
         _game.StoreUrl = _game.SteamAppId is long id ? SteamStore.UrlOf(id) : _link.Text.Trim();
         (_game.Genres, _game.Description, _game.SimilarGames) = (_genres.Text.Trim(), _description.Text.Trim(), _similar.Text.ReplaceLineEndings("\n").Trim());
         bool isNew = _game.Id == 0;

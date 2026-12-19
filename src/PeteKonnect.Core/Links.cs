@@ -24,15 +24,20 @@ public static partial class Links
         var path = Uri.UnescapeDataString(uri.AbsolutePath).TrimEnd('/');
         if (host == "youtube.com") path = YouTubeTab().Replace(path, "");
         // YouTube channel IDs are case-sensitive; handles, Twitch names and sites are not.
-        if (!path.StartsWith("/channel/", StringComparison.OrdinalIgnoreCase)) path = path.ToLowerInvariant();
+        // So are Bilibili's video IDs.
+        if (!path.StartsWith("/channel/", StringComparison.OrdinalIgnoreCase) && !(IsBilibili(host) && path.StartsWith("/video/", StringComparison.OrdinalIgnoreCase))) path = path.ToLowerInvariant();
         return host + path;
     }
+
+    public static bool IsBilibili(string host) => host.Equals("bilibili.com", StringComparison.OrdinalIgnoreCase)
+        || host.EndsWith(".bilibili.com", StringComparison.OrdinalIgnoreCase) || host.Equals("b23.tv", StringComparison.OrdinalIgnoreCase);
 
     public static ContactType TypeOf(string? link)
     {
         var n = Normalize(link);
         if (n.StartsWith("youtube.com", StringComparison.Ordinal)) return ContactType.YouTube;
         if (n.StartsWith("twitch.tv", StringComparison.Ordinal)) return ContactType.Twitch;
+        if (IsBilibili(n.Split('/')[0])) return ContactType.Bilibili;
         return ContactType.Other;
     }
 

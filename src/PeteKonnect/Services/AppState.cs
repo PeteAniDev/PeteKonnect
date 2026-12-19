@@ -64,6 +64,24 @@ public sealed class AppState : ObservableObject
         Settings.LastGameId = game?.Id;
         SaveSettings();
         Reload();
+        _ = UpdateLanguagesAsync();
+    }
+
+    /// <summary>The current game's languages were read from Steam again and changed.</summary>
+    public event Action? LanguagesChanged;
+
+    /// <summary>Reads the languages on the Steam page again, since translations get added over time. Without an answer the stored ones stay.</summary>
+    public async Task UpdateLanguagesAsync()
+    {
+        if (Game is not Game game || game.SteamAppId is not long id) return;
+        string languages;
+        try { languages = await Steam.LanguagesAsync(id, default); }
+        catch (FindException) { return; }
+        // The game may have been edited or deleted while Steam was answering.
+        if (languages.Length == 0 || languages == game.Languages || game.SteamAppId != id || !Games.Contains(game)) return;
+        game.Languages = languages;
+        Db.Save(game);
+        LanguagesChanged?.Invoke();
     }
 
     /// <summary>The game's details were edited in place.</summary>
@@ -141,7 +159,7 @@ public sealed class ContactRow(AppState app, Contact contact, Outreach outreach,
 {
     public static string[] RatingOptions { get; } = ["High", "Medium", "Low", ""];
     public static string[] StatusOptions { get; } = Enum.GetValues<ContactStatus>().Select(Labels.Of).ToArray();
-    public static string[] TypeOptions { get; } = ["YouTube", "Twitch", "Press", "Other"];
+    public static string[] TypeOptions { get; } = ["YouTube", "Twitch", "Bilibili", "Press", "Other"];
 
     public Contact Contact => contact;
     public Outreach Outreach => outreach;

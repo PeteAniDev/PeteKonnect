@@ -255,6 +255,31 @@ public class DataTests
     }
 
     [Fact]
+    public void A_database_of_the_first_version_is_updated_without_loss()
+    {
+        using var s = new Scratch();
+        s.Add("A");
+        s.Db.Dispose();
+        using (var old = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={s.Db.FilePath};Pooling=False"))
+        {
+            old.Open();
+            using var cmd = old.CreateCommand();
+            cmd.CommandText = "ALTER TABLE games DROP COLUMN languages; PRAGMA user_version = 1;";
+            cmd.ExecuteNonQuery();
+        }
+        using (var db = new Database(s.Db.FilePath))
+        {
+            Assert.Single(db.Contacts());
+            var game = db.Games().Single();
+            Assert.Equal(("Desktop Plinko", ""), (game.Name, game.Languages));
+            game.Languages = "English, Japanese";
+            db.Save(game);
+        }
+        using var again = new Database(s.Db.FilePath);
+        Assert.Equal("English, Japanese", again.Games().Single().Languages);
+    }
+
+    [Fact]
     public void Backups_hold_the_data_and_old_ones_go()
     {
         using var s = new Scratch();

@@ -12,11 +12,14 @@ public sealed class FindRequest
     public List<string> Genres { get; init; } = new();
     public bool YouTube { get; init; }
     public bool Twitch { get; init; }
+    public bool Bilibili { get; init; }
     public bool Press { get; init; }
     /// <summary>Audience sizes to keep; empty = all.</summary>
     public HashSet<Rating> Audience { get; init; } = new();
     /// <summary>Press sites the AI shouldn't suggest again.</summary>
     public List<string> KnownPress { get; init; } = new();
+    /// <summary>Bilibili creators the AI shouldn't suggest again.</summary>
+    public List<string> KnownBilibili { get; init; } = new();
 }
 
 /// <summary>Someone Find came up with, not saved yet.</summary>
@@ -58,7 +61,7 @@ public sealed record SearchGame(string Name, string[] OtherNames)
 }
 
 /// <summary>Finds creators and press for a game. Numbers come from the platforms; the AI only suggests and rates.</summary>
-public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai, HttpClient web, AudienceRules rules)
+public sealed partial class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai, HttpClient web, AudienceRules rules)
 {
     public const int MaxGames = 10, MaxGenres = 3, MaxChannels = 50;
 
@@ -99,8 +102,10 @@ public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai,
             try { await RateAsync(r.Game, found, progress, ct); }
             catch (FindException ex) { problems.Add("Ratings: " + ex.Message); }
         }
-        if (r.Press)
-            await Try("Press", async () => (await PressAsync(r, progress, ct)).Where(c => r.Audience.Count == 0 || c.Contact.Audience is not Rating a || r.Audience.Contains(a)).ToList());
+        // The AI finds and rates these in one go.
+        List<Candidate> RightSize(List<Candidate> list) => list.Where(c => r.Audience.Count == 0 || c.Contact.Audience is not Rating a || r.Audience.Contains(a)).ToList();
+        if (r.Bilibili) await Try("Bilibili", async () => RightSize(await BilibiliAsync(r, progress, ct)));
+        if (r.Press) await Try("Press", async () => RightSize(await PressAsync(r, progress, ct)));
         return new(found.OrderByDescending(c => c.Coverability).ThenByDescending(c => c.Contact.Audience).ToList(), problems);
     }
 
@@ -196,7 +201,7 @@ public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai,
         });
     }
 
-    static readonly string[] Platforms = ["youtube.com", "youtu.be", "twitch.tv", "twitter.com", "x.com", "instagram.com", "facebook.com", "tiktok.com", "discord.gg", "discord.com",
+    static readonly string[] Platforms = ["youtube.com", "youtu.be", "twitch.tv", "bilibili.com", "b23.tv", "twitter.com", "x.com", "instagram.com", "facebook.com", "tiktok.com", "discord.gg", "discord.com",
         "steampowered.com", "steamcommunity.com", "patreon.com", "amazon.com", "amzn.to", "bit.ly", "google.com", "reddit.com", "spotify.com", "paypal.me", "paypal.com", "ko-fi.com", "streamlabs.com", "streamelements.com"];
 
     internal static List<string> OwnSites(string description) =>
@@ -230,7 +235,7 @@ public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai,
             """;
         var answer = await ai.AskAsync("You help an indie game developer find creators to contact. " + DataRule, prompt, """
             {"type":"object","properties":{"games":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"local_name":{"type":"string"}},"required":["name","local_name"]}}},"required":["games"]}
-            """, web: false, ct);
+            """, AiWeb.None, ct);
         static string Clean(string s) => s.Replace('|', ' ').ReplaceLineEndings(" ").Trim();
         return string.Join("\n", answer.Items("games").Select(g => (Name: Clean(g.Str("name")), Local: Clean(g.Str("local_name"))))
             .Where(g => g.Name.Length > 0 && !g.Name.Equals(game.Name, StringComparison.OrdinalIgnoreCase))
@@ -268,7 +273,7 @@ public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai,
                 {NoteStyle}
                 """, """
                 {"type":"object","properties":{"channels":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"coverability":{"enum":["High","Medium","Low"]},"note":{"type":"string"}},"required":["id","coverability","note"]}}},"required":["channels"]}
-                """, web: false, ct);
+                """, AiWeb.None, ct);
             foreach (var item in answer.Items("channels"))
                 if (item.Num("id") is long id && id >= 0 && id < batch.Length)
                 {
@@ -305,7 +310,7 @@ public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai,
             - note: {NoteStyle}
             """, """
             {"type":"object","properties":{"outlets":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string"},"email":{"type":"string"},"email_page":{"type":"string"},"contact_page":{"type":"string"},"country":{"type":"string"},"language":{"type":"string"},"covered":{"type":"array","items":{"type":"object","properties":{"game":{"type":"string"},"url":{"type":"string"}},"required":["game","url"]}},"audience":{"enum":["High","Medium","Low"]},"coverability":{"enum":["High","Medium","Low"]},"note":{"type":"string"}},"required":["name","url","email","email_page","contact_page","country","language","covered","audience","coverability","note"]}}},"required":["outlets"]}
-            """, web: true, ct);
+            """, AiWeb.SearchAndRead, ct);
 
         progress?.Report("Press: checking the links and addresses the AI gave");
         var list = new List<Candidate>();
@@ -316,6 +321,68 @@ public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai,
             lock (list) list.Add(candidate);
         });
         return list;
+    }
+
+    // ------------------------------------------------------------------ Bilibili
+
+    [GeneratedRegex(@"^https?://(?:www\.|m\.)?bilibili\.com/video/(BV[0-9A-Za-z]{10})(?:[/?#]|$)")]
+    private static partial Regex BilibiliVideo();
+
+    [GeneratedRegex(@"^https?://space\.bilibili\.com/(\d{1,20})(?:[/?#]|$)")]
+    private static partial Regex BilibiliSpace();
+
+    /// <summary>Bilibili has no search for apps and refuses automated visitors. So the AI only reads web search results, and nothing here opens Bilibili.</summary>
+    async Task<List<Candidate>> BilibiliAsync(FindRequest r, IProgress<string>? progress, CancellationToken ct)
+    {
+        if (r.Country is not null && r.Country.LanguageCode != "zh") throw new FindException($"it is a Chinese site, so it was skipped for {r.Country.Name}.");
+        var games = SearchGame.Parse(r.Game.SimilarGames).Take(MaxGames).ToList();
+        if (games.Count == 0) throw new FindException("add similar games first.");
+        progress?.Report("AI: searching the web for Bilibili creators. This can take a few minutes");
+        var answer = await ai.AskAsync("You research video creators for an indie game developer, using web search. " + DataRule + " The same goes for search results. Report only what the search results showed.", $"""
+            <data>
+            {About(r.Game)}
+            Similar games: {string.Join(", ", games.Select(g => string.Join(" / ", g.OtherNames.Prepend(g.Name))))}
+            Already known, leave these out: {string.Join(", ", r.KnownBilibili)}
+            </data>
+
+            Find up to 20 creators (UP主) on Bilibili who made videos about the similar games. First find each game's Chinese names, then search for every game with them and with the English name,
+            together with words such as bilibili, B站, 哔哩哔哩, 实况, 试玩, 攻略, 视频作者, 视频播放量, or site:bilibili.com. Standard searches rarely show Bilibili: when the search tool has an "extended" mode, use it for every game.
+            Search each game at least twice, with different words, before you give up on it. Bilibili pages can't be opened: use only the search results, including their summaries. A creator named for a video counts, even if the result doesn't repeat the address next to the name.
+            For each creator:
+            - name: exactly as the results write it. Leave out creators whose name no result shows.
+            - space_url: their space.bilibili.com address if a result shows it, otherwise empty.
+            - videos: their videos about the similar games. url is the bilibili.com/video/BV… address as a result shows it. Never guess or complete an address. game is the game's name as written in the list above.
+              views is the number shown, otherwise empty. names_creator is true only if the same result shows both this video and the creator's name.
+            - audience: your estimate from the views shown next to other Chinese game creators, or Unknown when no views are shown.
+            - {CoverabilityMeaning}
+            - note: {NoteStyle}
+            """, """
+            {"type":"object","properties":{"creators":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"space_url":{"type":"string"},"videos":{"type":"array","items":{"type":"object","properties":{"url":{"type":"string"},"title":{"type":"string"},"game":{"type":"string"},"views":{"type":"string"},"names_creator":{"type":"boolean"}},"required":["url","title","game","views","names_creator"]}},"audience":{"enum":["High","Medium","Low","Unknown"]},"coverability":{"enum":["High","Medium","Low"]},"note":{"type":"string"}},"required":["name","space_url","videos","audience","coverability","note"]}}},"required":["creators"]}
+            """, AiWeb.Search, ct);
+        var found = answer.Items("creators").Select(c => ReadBilibili(c, games)).OfType<Candidate>().DistinctBy(c => c.Contact.Name).DistinctBy(c => c.Contact.PrimaryMedia).ToList();
+        return found.Count > 0 ? found : throw new FindException("the web search showed no creator this time. Results vary, so try again, or add the games' Chinese names after a bar: Peglin | 哥布林弹球.");
+    }
+
+    /// <summary>A creator counts only with a real video address about one of the games. Null = left out.</summary>
+    static Candidate? ReadBilibili(JsonElement c, List<SearchGame> games)
+    {
+        var videos = c.Items("videos").Select(v => (Id: BilibiliVideo().Match(v.Str("url")).Groups[1].Value, Views: v.Str("views"), Named: v.At("names_creator")?.ValueKind == JsonValueKind.True,
+                Game: games.FirstOrDefault(g => g.IsIn(v.Str("game")) || g.IsIn(v.Str("title"))))).Where(v => v.Id.Length > 0 && v.Game is not null).OrderByDescending(v => v.Named).DistinctBy(v => v.Id).ToList();
+        if (videos.Count == 0 || c.Str("name").Length == 0) return null;
+        static string Link(string id) => $"https://www.bilibili.com/video/{id}";
+        var space = BilibiliSpace().Match(c.Str("space_url")).Groups[1].Value;
+        var viewed = videos.Where(v => v.Views.Length > 0).Take(1).Select(v => $" Views shown for {v.Game!.Name}: {v.Views}.");
+        var audience = Labels.ParseRating(c.Str("audience"));
+        return new Candidate
+        {
+            Coverability = Labels.ParseRating(c.Str("coverability")),
+            Check = (videos[0].Named ? "Found by web search, not confirmed on Bilibili." : "The search didn't clearly show that this video is theirs. Open it to check.") + string.Concat(viewed),
+            Contact = new Contact
+            {
+                PrimaryMedia = space.Length > 0 ? "https://space.bilibili.com/" + space : Link(videos[0].Id), Name = c.Str("name"), Type = ContactType.Bilibili, Language = "Chinese", Notes = c.Str("note"),
+                Audience = audience, AudienceEstimated = audience is not null, SimilarCovered = string.Join("\n", videos.DistinctBy(v => v.Game!.Name).Select(v => $"{v.Game!.Name} - {Link(v.Id)}")),
+            },
+        };
     }
 
     /// <summary>Keeps an email only if it is on the page the AI named, and an article only if its page names the game.</summary>

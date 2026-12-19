@@ -64,7 +64,7 @@ sealed class ProtectedText : JsonConverter<string>
 /// <summary>
 /// Command line: <c>--data FOLDER</c> keeps the database and settings in another folder.
 /// For automated checks, <c>--snapshot out.png [--tab list|find|keys|emails|templates] [--size 1500x860] [--view NAME] [--contact NAME] [--dialog settings|game|keys]
-/// [--find youtube,twitch,press] [--country NAME]</c> draws the window off-screen and quits.
+/// [--find youtube,twitch,bilibili,press] [--country NAME]</c> draws the window off-screen and quits.
 /// </summary>
 public sealed class StartupOptions
 {

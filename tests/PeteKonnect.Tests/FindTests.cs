@@ -23,11 +23,13 @@ sealed class FakeAi(params string[] answers) : IAi
 {
     int _next;
     public List<string> Prompts { get; } = new();
+    public List<AiWeb> Webs { get; } = new();
 
-    public Task<JsonElement> AskAsync(string system, string prompt, string schema, bool web, CancellationToken ct)
+    public Task<JsonElement> AskAsync(string system, string prompt, string schema, AiWeb web, CancellationToken ct)
     {
         JsonDocument.Parse(schema); // a typo in a schema would only show up in a real run
         Prompts.Add(prompt);
+        Webs.Add(web);
         return Task.FromResult(JsonDocument.Parse(answers[_next++]).RootElement.Clone());
     }
 }
@@ -173,6 +175,55 @@ public class FindTests
         Assert.Equal(2, all.Count);
         Assert.Equal(("Idle Cub", "a@b.com", "Mine", Rating.Low, 10, "Chillquarium - https://a.com\nPeglin - https://c.com"), (all[0].Name, all[0].Email, all[0].Notes, all[0].Audience, all[0].Followers, all[0].SimilarCovered));
         Assert.All(s.Db.OutreachFor(s.Game.Id).Values, o => Assert.Equal(Rating.High, o.Coverability));
+    }
+
+    [Fact]
+    public async Task Bilibili_uses_search_results_only_and_needs_a_real_video()
+    {
+        static string Creator(string name, string space, string url, string game, bool named) => $$$"""
+            {"name":"{{{name}}}","space_url":"{{{space}}}","videos":[{"url":"{{{url}}}","title":"实况","game":"{{{game}}}","views":"约9.7万","names_creator":{{{(named ? "true" : "false")}}} }],"audience":"Medium","coverability":"High","note":"Covers idle games"}
+            """;
+        var ai = new FakeAi($$"""
+            {"creators":[{{Creator("谜之声", "https://space.bilibili.com/123?x=1", "https://www.bilibili.com/video/BV1xL411c78F/?p=1", "Chillquarium", true)}},{{Creator("咚咚", "https://evil.example.com/1", "https://m.bilibili.com/video/BV1FFwReJEfn", "chillquarium", false)}},
+             {{Creator("No link", "", "", "Chillquarium", true)}},{{Creator("Fake", "", "https://www.bilibili.com.evil.com/video/BV1FFwReJEfn", "Chillquarium", true)}},{{Creator("Other game", "", "https://www.bilibili.com/video/BV1aAV6zSErs", "MateEngine", true)}}]}
+            """);
+        var web = new FakeWeb(_ => throw new Exception("nothing may be opened"));
+        var china = Country.All.First(c => c.Code == "CN");
+        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = china, Bilibili = true, KnownBilibili = ["老蒜"] }, null, Now, default);
+        Assert.Empty(result.Problems);
+        Assert.Empty(web.Requests);
+        Assert.Equal([AiWeb.Search], ai.Webs);
+        Assert.Contains("老蒜", ai.Prompts[0]);
+        Assert.Equal(["谜之声", "咚咚"], result.Candidates.Select(c => c.Contact.Name));
+        var (a, b) = (result.Candidates[0], result.Candidates[1]);
+        Assert.Equal(("https://space.bilibili.com/123", ContactType.Bilibili, "Chinese", "", true), (a.Contact.PrimaryMedia, a.Contact.Type, a.Contact.Language, a.Contact.Country, a.Contact.AudienceEstimated));
+        Assert.Null(a.Contact.AverageViews);
+        Assert.Equal("Chillquarium - https://www.bilibili.com/video/BV1xL411c78F", a.Contact.SimilarCovered);
+        Assert.Contains("约9.7万", a.Check);
+        Assert.Equal("https://www.bilibili.com/video/BV1FFwReJEfn", b.Contact.PrimaryMedia);
+        Assert.Contains("didn't clearly show", b.Check);
+
+        var skipped = await Make(web, new FakeAi()).FindAsync(new FindRequest { Game = Plinko, Country = Japan, Bilibili = true }, null, Now, default);
+        Assert.Contains("skipped for Japan", Assert.Single(skipped.Problems));
+        Assert.Null(await Web.PageAsync(new(web), "https://www.bilibili.com/video/BV1xL411c78F", default));
+        Assert.Empty(web.Requests);
+        Assert.Equal(ContactType.Bilibili, Links.TypeOf("space.bilibili.com/123"));
+        Assert.Equal(ContactType.Other, Links.TypeOf("https://notbilibili.com/123"));
+        Assert.NotEqual(Links.Normalize("https://www.bilibili.com/video/BV1xL411c78F"), Links.Normalize("https://www.bilibili.com/video/bv1xl411c78f"));
+    }
+
+    [Fact]
+    public void Countries_follow_the_languages_on_the_Steam_page()
+    {
+        var plinko = SteamStore.ParseLanguages("English<strong>*</strong>, French, Spanish - Spain, Japanese, Portuguese - Brazil, Simplified Chinese, Vietnamese<br><strong>*</strong>languages with full audio support");
+        Assert.Equal("English, French, Spanish - Spain, Japanese, Portuguese - Brazil, Simplified Chinese, Vietnamese", plinko);
+        var names = Country.ForLanguages(plinko).Select(c => c.Name).ToList();
+        foreach (var n in new[] { "United States", "France", "Spain", "Japan", "Brazil", "China", "Vietnam" }) Assert.Contains(n, names);
+        foreach (var n in new[] { "Mexico", "Portugal", "Taiwan", "Hong Kong", "Germany", "Thailand" }) Assert.DoesNotContain(n, names);
+        Assert.Equal(("French", "fr"), Country.ForLanguages(plinko).Where(c => c.Code == "BE").Select(c => (c.Language, c.LanguageCode)).Single());
+        Assert.Equal(["Hong Kong", "Taiwan"], Country.ForLanguages("Traditional Chinese").Select(c => c.Name));
+        Assert.Empty(Country.ForLanguages(""));
+        Assert.Equal(Country.All.Length, Country.ForLanguages("English, French, German, Italian, Dutch, Danish, Finnish, Swedish, Norwegian, Polish, Czech, Hungarian, Romanian, Greek, Turkish, Russian, Ukrainian, Thai, Vietnamese, Indonesian, Malay, Korean, Japanese, Spanish - Spain, Spanish - Latin America, Portuguese - Portugal, Portuguese - Brazil, Simplified Chinese, Traditional Chinese").Count);
     }
 
     [Fact]

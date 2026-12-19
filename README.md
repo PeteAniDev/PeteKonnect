@@ -7,7 +7,7 @@ A Windows app (WPF, .NET 10) for finding creators and press for a Steam game, gi
 | Screen | What it does |
 |---|---|
 | **List** | The outreach sheet: same columns, order and colors, plus extra columns that can be hidden. Every edit is saved at once. Filters can be saved as tabs at the bottom. Imports and exports CSV |
-| **Find** | Searches YouTube, Twitch and the web for people who cover similar games. Nothing is added until it is ticked and added |
+| **Find** | Searches YouTube, Twitch, Bilibili and the web for people who cover similar games. Nothing is added until it is ticked and added |
 | **Keys** | Imports Steam keys from a `.txt` (one per line), and shows who has which key |
 | **Emails** | Fills a template for a contact, and edits the templates. The app never sends anything: copy the email or open it in the mail app, then press **Mark as sent** |
 
@@ -20,9 +20,11 @@ Name, media, email, Audience and notes are shared between games. Coverability, C
 - **Mark as sent** moves the status to Contacted, Reminder or Extra Reminder (never back, and never from Replied or Covered), sets Last Contacted and the Follow-up Date, and marks the keys found in the text as sent.
 - **Find, YouTube:** a channel counts only if a video names the game. Channels of another country are dropped; those that don't say are shown as Unknown. Each similar game or genre is one of the 100 daily searches.
 - **Find, Twitch:** goes by language, since Twitch has no country.
+- **Find, countries:** only those whose language is in the **Languages** table of the game's Steam page. Regions count: "Spanish - Spain" doesn't add Mexico. The table is read again when the app starts or the game is selected.
+- **Find, Bilibili:** Bilibili has no search for apps and refuses automated visitors, so the app never opens it. The AI reads web search results instead. A creator counts only with a real video address about a similar game; nothing is confirmed on Bilibili, and there are no follower counts or emails.
 - **Find, press:** the AI searches the web. The app then opens the pages itself: an email address is added only if it is on the page, and an article only if its page names the game. Anything else is listed under **To check**.
-- **Audience** comes from real numbers, with cutoffs in Settings. For press it is an AI estimate, marked "est.".
-- **AI** runs through the installed Claude Code, with no tools except web search for press. It gets game and channel information and the names of press already in the list, never Steam keys or email addresses from the list.
+- **Audience** comes from real numbers, with cutoffs in Settings. For Bilibili and press it is an AI estimate, marked "est.".
+- **AI** runs through the installed Claude Code, with no tools except web search for Bilibili and press. It gets game and channel information and the names of Bilibili creators and press already in the list, never Steam keys or email addresses from the list.
 - **YouTube's terms** don't allow keeping its numbers for more than 30 days. The app updates them after 25 days when it starts, and clears the ones it can't update.
 
 ## Data
