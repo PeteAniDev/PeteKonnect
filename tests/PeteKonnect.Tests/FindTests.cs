@@ -64,30 +64,10 @@ public class FindTests
     static Finder Make(HttpMessageHandler web, IAi ai) => new(new(new(web), "yt-key"), new(new(web), "id", "secret"), ai, new(web), new());
 
     [Fact]
-    public async Task YouTube_keeps_channels_that_cover_the_games_and_fit_the_country()
-    {
-        var web = new FakeWeb(YouTube);
-        var ai = new FakeAi("""{"channels":[{"id":0,"coverability":"High","note":"Covers idle games"},{"id":7,"coverability":"Low","note":"bogus id"}]}""");
-        var request = new FindRequest { Game = Plinko, Country = Japan, UseApis = true, YouTube = true };
-        Assert.Equal(2, Finder.YouTubeSearches(request));
-        var result = await Make(web, ai).FindAsync(request, null, Now, default);
-
-        Assert.Empty(result.Problems);
-        var c = Assert.Single(result.Candidates); // UC2 is in the US, UC3 never covered the game
-        Assert.Equal(("https://www.youtube.com/@idlecub", "Idle Cub", "cub@example.com", "Japan", "Japanese"), (c.Contact.PrimaryMedia, c.Contact.Name, c.Contact.Email, c.Contact.Country, c.Contact.Language));
-        Assert.Equal((61000, 60000, new DateOnly(2026, 12, 10)), (c.Contact.Followers, c.Contact.AverageViews, c.Contact.LastActive));
-        Assert.Equal((Rating.High, Rating.High, "Covers idle games"), (c.Contact.Audience, c.Coverability, c.Contact.Notes));
-        Assert.Equal("Chillquarium - https://www.youtube.com/watch?v=v1\nDesktop Defender - https://www.youtube.com/watch?v=v4", c.Contact.SimilarCovered);
-        Assert.Equal(2, web.Requests.Count(r => r.Contains("/search?") && r.Contains("regionCode=JP") && r.Contains("relevanceLanguage=ja")));
-        Assert.DoesNotContain("cub@example.com", web.Requests);
-    }
-
-    [Fact]
-    public async Task A_used_up_quota_is_explained_and_press_still_runs()
+    public async Task Press_emails_and_articles_are_checked()
     {
         var web = new FakeWeb(r => r.RequestUri!.Host switch
         {
-            "www.googleapis.com" => (HttpStatusCode.Forbidden, """{"error":{"message":"x","errors":[{"reason":"quotaExceeded"}]}}"""),
             "good.example.com" when r.RequestUri.AbsolutePath == "/about" => (HttpStatusCode.OK, "<a href='mailto:pr&#64;good.example.com'>mail</a>"),
             "good.example.com" => (HttpStatusCode.OK, "<h1>Chillquarium review</h1>"),
             "bad.example.com" => (HttpStatusCode.OK, "<p>nothing here</p>"),
@@ -98,9 +78,9 @@ public class FindTests
              "covered":[{"game":"Chillquarium","url":"https://{{name}}.example.com/1"}],"audience":"Medium","coverability":"High","note":"Japanese press"}
             """;
         var ai = new FakeAi($$"""{"outlets":[{{Outlet("good", "pr@good.example.com")}},{{Outlet("bad", "made-up@bad.example.com")}}]}""");
-        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = Japan, UseApis = true, YouTube = true, Press = true }, null, Now, default);
+        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = Japan, Press = true }, null, Now, default);
 
-        Assert.Contains("limit is used up", Assert.Single(result.Problems));
+        Assert.Empty(result.Problems);
         var good = result.Candidates.Single(c => c.Contact.Name == "good");
         var bad = result.Candidates.Single(c => c.Contact.Name == "bad");
         Assert.Equal(("pr@good.example.com", "Chillquarium - https://good.example.com/1", ""), (good.Contact.Email, good.Contact.SimilarCovered, good.Check));
@@ -108,35 +88,6 @@ public class FindTests
         Assert.Contains("made-up@bad.example.com", bad.Check);
         Assert.True(good.Contact.AudienceEstimated);
         Assert.Equal("Japan", good.Contact.Country);
-    }
-
-    [Fact]
-    public async Task Twitch_is_filtered_by_language_and_has_no_country()
-    {
-        var web = new FakeWeb(r =>
-        {
-            var url = r.RequestUri!.ToString();
-            if (r.RequestUri.Host == "id.twitch.tv") return (HttpStatusCode.OK, """{"access_token":"tok"}""");
-            Assert.Equal("Bearer tok", r.Headers.Authorization!.ToString());
-            if (url.Contains("/games?")) return (HttpStatusCode.OK, url.Contains("Chillquarium") ? """{"data":[{"id":"99"}]}""" : """{"data":[]}""");
-            if (url.Contains("game_id=99")) return (HttpStatusCode.OK, """{"data":[{"user_id":"5","title":"fish","url":"https://www.twitch.tv/videos/1"}]}""");
-            if (url.Contains("/videos?")) return (HttpStatusCode.OK, """{"data":[{"view_count":100,"created_at":"2026-12-02T00:00:00Z","language":"ja"},{"view_count":300,"created_at":"2026-12-05T00:00:00Z","language":"ja"}]}""");
-            if (url.Contains("/followers?")) return (HttpStatusCode.OK, """{"total":30000,"data":[]}""");
-            return (HttpStatusCode.OK, """{"data":[{"id":"5","login":"streamer","display_name":"Streamer","description":"hi"}]}""");
-        });
-        var result = await Make(web, new FakeAi("""{"channels":[]}""")).FindAsync(new FindRequest { Game = Plinko, Country = Japan, UseApis = true, Twitch = true }, null, Now, default);
-        var c = Assert.Single(result.Candidates).Contact;
-        Assert.Equal(("https://www.twitch.tv/streamer", "", "Japanese", 30000, 200, Rating.Medium), (c.PrimaryMedia, c.Country, c.Language, c.Followers, c.AverageViews, c.Audience));
-        Assert.Contains(web.Requests, u => u.Contains("game_id=99") && u.Contains("language=ja"));
-    }
-
-    [Fact]
-    public async Task Audience_filter_and_missing_accounts()
-    {
-        var finder = new Finder(new(new(new FakeWeb(YouTube)), "yt-key"), null, new FakeAi(), new(new FakeWeb(YouTube)), new());
-        var result = await finder.FindAsync(new FindRequest { Game = Plinko, Country = Japan, UseApis = true, YouTube = true, Twitch = true, Audience = [Rating.Low] }, null, Now, default);
-        Assert.Empty(result.Candidates);
-        Assert.Equal("Twitch: add your app ID and secret in Settings first.", Assert.Single(result.Problems));
     }
 
     [Fact]
@@ -229,7 +180,6 @@ public class FindTests
         var ai = new FakeAi(youTube, twitch);
         var web = new FakeWeb(_ => throw new Exception("nothing may be opened"));
         var request = new FindRequest { Game = Plinko, Country = Japan, YouTube = true, Twitch = true };
-        Assert.Equal(0, Finder.YouTubeSearches(request));
         var result = await new Finder(null, null, ai, new(web), new()).FindAsync(request, null, Now, default);
         Assert.Empty(result.Problems);
         Assert.Empty(web.Requests);
@@ -316,10 +266,6 @@ public class FindTests
         Assert.Null(SteamStore.ParseAppId("https://store.steampowered.com/bundle/12"));
         Assert.Equal(["Idler", "Beat 'em up"], SteamStore.ParseTags("<a href=\"x\" class=\"app_tag\" style=\"display: none;\">\r\n\tIdler\t</a><a class=\"app_tag\">Beat &#39;em up</a><div class=\"app_tag add_button\">+</div>"));
     }
-
-    [Fact]
-    public void Only_a_creators_own_site_counts() =>
-        Assert.Equal(["https://mysite.com/me"], Finder.OwnSites("Me: https://mysite.com/me, tw https://x.com/me http://shop.amazon.com/a http://localhost:80/x"));
 
     [Theory]
     [InlineData("127.0.0.1", false)]

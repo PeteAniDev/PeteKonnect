@@ -20,10 +20,7 @@ public sealed class Channel
     internal string Uploads { get; set; } = "";
 }
 
-/// <summary>A video found by a search: who made it and where it is.</summary>
-public sealed record VideoHit(string ChannelId, string Title, string Text, string Url);
-
-/// <summary>YouTube Data API v3. Searches have their own daily limit (100 by default); the other calls are cheap.</summary>
+/// <summary>YouTube Data API v3: reads the numbers of a known channel.</summary>
 public sealed class YouTubeClient(HttpClient http, string apiKey)
 {
     const int RecentVideos = 10;
@@ -51,25 +48,6 @@ public sealed class YouTubeClient(HttpClient http, string apiKey)
             throw new FindException("Today's YouTube limit is used up. It resets at midnight Pacific Time.");
         var message = root.ValueKind == JsonValueKind.Object ? root.Str("error", "message") : "";
         throw new FindException($"YouTube refused the request: {(message.Length > 0 ? WebUtility.HtmlDecode(message) : status.ToString())}");
-    }
-
-    /// <summary>Recent gaming videos for a search text. Costs one of the daily searches.</summary>
-    public async Task<List<VideoHit>> SearchAsync(string text, Country? country, DateTime since, CancellationToken ct)
-    {
-        var query = $"part=snippet&type=video&videoCategoryId=20&maxResults=50&order=relevance&publishedAfter={since:yyyy-MM-dd}T00:00:00Z&q={Uri.EscapeDataString(text)}";
-        if (country is not null) query += $"&regionCode={country.Code}&relevanceLanguage={(country.LanguageCode == "zh" ? country.Code == "CN" ? "zh-Hans" : "zh-Hant" : country.LanguageCode)}";
-        var root = await GetAsync("search", query, ct);
-        return root.Items("items").Where(i => i.Str("id", "videoId").Length > 0).Select(i => new VideoHit(
-            i.Str("snippet", "channelId"), WebUtility.HtmlDecode(i.Str("snippet", "title")), WebUtility.HtmlDecode(i.Str("snippet", "description")),
-            "https://www.youtube.com/watch?v=" + i.Str("id", "videoId"))).ToList();
-    }
-
-    public async Task<List<Channel>> ChannelsAsync(IEnumerable<string> ids, CancellationToken ct)
-    {
-        var list = new List<Channel>();
-        foreach (var batch in ids.Distinct().Chunk(50))
-            list.AddRange(Read(await GetAsync("channels", ChannelParts + "&maxResults=50&id=" + string.Join(",", batch.Select(Uri.EscapeDataString)), ct)));
-        return list;
     }
 
     /// <summary>The channel behind a youtube.com link, or null when YouTube doesn't find it.</summary>

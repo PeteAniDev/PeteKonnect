@@ -42,25 +42,6 @@ public sealed class TwitchClient(HttpClient http, string clientId, string client
         return await SendAsync(request, ct);
     }
 
-    /// <summary>Twitch's ID for a game with exactly this name, or null.</summary>
-    public async Task<string?> GameIdAsync(string name, CancellationToken ct) =>
-        (await GetAsync("games?name=" + Uri.EscapeDataString(name), ct)).Items("data").Select(g => g.Str("id")).FirstOrDefault(id => id.Length > 0);
-
-    /// <summary>The past month's most watched streams of a game, optionally in one language.</summary>
-    public async Task<List<VideoHit>> StreamsAsync(string gameId, string? languageCode, CancellationToken ct)
-    {
-        var query = $"videos?game_id={Uri.EscapeDataString(gameId)}&type=archive&period=month&sort=views&first=100" + (languageCode is null ? "" : "&language=" + languageCode);
-        return (await GetAsync(query, ct)).Items("data").Select(v => new VideoHit(v.Str("user_id"), v.Str("title"), v.Str("language"), v.Str("url"))).ToList();
-    }
-
-    public async Task<List<Channel>> ChannelsAsync(IEnumerable<string> ids, CancellationToken ct)
-    {
-        var list = new List<Channel>();
-        foreach (var batch in ids.Distinct().Chunk(100))
-            list.AddRange(Read(await GetAsync("users?" + string.Join("&", batch.Select(id => "id=" + Uri.EscapeDataString(id))), ct)));
-        return list;
-    }
-
     public async Task<Channel?> ResolveAsync(string link, CancellationToken ct)
     {
         var path = Links.Normalize(link);

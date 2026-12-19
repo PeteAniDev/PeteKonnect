@@ -3,19 +3,16 @@
 ## Open
 
 ### 2026-12-19: YouTube and Twitch were never tried with a real account
-`YouTubeClient` and `TwitchClient` are tested with made-up answers in the documented format only. Check both with real keys (Settings > Check), then run one search.
+`YouTubeClient` and `TwitchClient` are tested with made-up answers in the documented format only. Check both with real keys (Settings > Check), then press Update numbers.
 
 ### 2026-12-19: Twitch may refuse follower counts
-`TwitchClient.AddRecentStatsAsync` reads the follower total with an app token. Some sources say Twitch wants a user token for this. If it refuses, the whole Twitch search stops with Twitch's message.
+`TwitchClient.AddRecentStatsAsync` reads the follower total with an app token. Some sources say Twitch wants a user token for this. If it refuses, updating Twitch numbers stops with Twitch's message.
 
 ### 2026-12-20: AI web search results vary and are unconfirmed
 Each run finds other people, with fewer for languages other than English. The games are searched two at a time, up to five searches at once. The creator, country or view count can be wrong. Check each one by opening the link.
 
 ### 2026-12-20: "Update numbers" can't use a video link
 A creator found by web search may have only a video as Primary Media. `YouTubeClient.ResolveAsync` needs a channel link, so it reports them as not found. Put the channel's address in Primary Media.
-
-### 2026-12-19: YouTube may not accept China as a region
-`YouTubeClient.SearchAsync` sends `regionCode=CN`. YouTube isn't offered in China, so it may refuse the search. Untested without an API key.
 
 ## Fixed
 

@@ -47,7 +47,7 @@ public sealed class SettingsWindow : Window
             {
                 Ui.Label("Your name, for emails", 0), _name,
                 Ui.Label("Days until the follow-up date"), Ui.Hint("Set when you mark a first email or reminder as sent. 0 turns it off."), _days,
-                Ui.Label("YouTube API key (optional)"), Ui.Hint("Find works without accounts. With them, it can search YouTube and Twitch for real follower and view counts, and the List can update its numbers."),
+                Ui.Label("YouTube API key (optional)"), Ui.Hint("Only for Update numbers in the List, which reads real follower and view counts. Find works without it."),
                 Link("Free: create a project, enable \"YouTube Data API v3\", then make an API key under Credentials. ", "Open Google Cloud", "https://console.cloud.google.com/apis/library/youtube.googleapis.com"),
                 Row(_youTube, Ui.Button("Check", CheckYouTube_Click)), _youTubeResult,
                 Ui.Label("Twitch app (optional): client ID and secret"),

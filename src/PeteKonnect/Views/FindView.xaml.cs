@@ -39,11 +39,8 @@ public partial class FindView : UserControl
     {
         _app = app;
         InitializeComponent();
-        ApiToggle.IsChecked = _app.Settings.UseApis;
-        ShowApiHint();
         _app.Reloaded += LoadGame;
         _app.LanguagesChanged += LoadCountries;
-        IsVisibleChanged += (_, _) => { if (IsVisible) { UpdateQuota(); ShowApiHint(); } };
         LoadGame();
     }
 
@@ -82,11 +79,9 @@ public partial class FindView : UserControl
             check.Click += (_, _) =>
             {
                 if (SelectedGenres.Count > Finder.MaxGenres) { check.IsChecked = false; _app.Status = $"Up to {Finder.MaxGenres} genres at a time."; }
-                UpdateQuota();
             };
             GenrePanel.Children.Add(check);
         }
-        UpdateQuota();
     }
 
     FindRequest MakeRequest()
@@ -99,36 +94,8 @@ public partial class FindView : UserControl
         return new FindRequest
         {
             Game = _app.Game!, Country = SelectedCountry, Genres = SelectedGenres, Audience = audience, YouTube = YouTubeCheck.IsChecked == true, Twitch = TwitchCheck.IsChecked == true,
-            Bilibili = BilibiliCheck.IsChecked == true && BilibiliCheck.IsEnabled, Press = PressCheck.IsChecked == true, UseApis = ApiToggle.IsChecked == true,
-            Known = _app.Rows.Where(r => r.Name.Length > 0).GroupBy(r => r.Contact.Type).ToDictionary(g => g.Key, g => g.Select(r => r.Name).ToList()),
+            Bilibili = BilibiliCheck.IsChecked == true && BilibiliCheck.IsEnabled, Press = PressCheck.IsChecked == true, Known = _app.Rows.Where(r => r.Name.Length > 0).GroupBy(r => r.Contact.Type).ToDictionary(g => g.Key, g => g.Select(r => r.Name).ToList()),
         };
-    }
-
-    void UpdateQuota()
-    {
-        if (_app.Game is null || QuotaText is null) return;
-        int searches = Finder.YouTubeSearches(MakeRequest());
-        QuotaText.Text = searches == 0 ? "" : $"Uses {searches} of your 100 daily YouTube searches.";
-        QuotaText.Visibility = searches == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    void Criteria_Changed(object sender, RoutedEventArgs e) => UpdateQuota();
-
-    void Api_Click(object sender, RoutedEventArgs e)
-    {
-        _app.Settings.UseApis = ApiToggle.IsChecked == true;
-        _app.SaveSettings();
-        ShowApiHint();
-        ShowCountryHint();
-        UpdateQuota();
-    }
-
-    void ShowApiHint()
-    {
-        var s = _app.Settings;
-        var missing = string.Join(" and ", new[] { s.YouTubeApiKey.Length == 0 ? "YouTube" : "", s.TwitchClientId.Length == 0 || s.TwitchClientSecret.Length == 0 ? "Twitch" : "" }.Where(x => x.Length > 0));
-        ApiHint.Text = ApiToggle.IsChecked != true ? "Off: AI web search finds everyone. No accounts needed, but numbers aren't confirmed. Takes a few minutes."
-            : "On: real follower and view counts for YouTube and Twitch." + (missing.Length > 0 ? $" Still needed in Settings: {missing}." : "");
     }
 
     void Country_Changed(object sender, SelectionChangedEventArgs e) => ShowCountryHint();
@@ -137,9 +104,7 @@ public partial class FindView : UserControl
     {
         var country = SelectedCountry;
         BilibiliCheck.IsEnabled = country is null || country.LanguageCode == "zh"; // a Chinese site
-        CountryHint.Text = country is not null && ApiToggle.IsChecked != true ? $"Looks for creators from {country.Name} or who speak {country.Language}. Unknown means the search didn't show a country."
-            : country is not null
-            ? $"YouTube channels that don't say their country are kept and shown as Unknown. Twitch has no country, so it goes by language ({country.Language})."
+        CountryHint.Text = country is not null ? $"Looks for creators from {country.Name} or who speak {country.Language}. Unknown means the search didn't show a country."
             : _countries.Count > 0 ? "Lists the countries whose language is on your Steam page."
             : _app.Game?.SteamAppId is null ? "To list countries, add the game's Steam link under Edit this game." : "Countries appear once the languages on your Steam page could be read.";
     }
@@ -153,7 +118,6 @@ public partial class FindView : UserControl
         if (_app.Game is not Game game || game.SimilarGames == text) return;
         game.SimilarGames = text;
         _app.Db.Save(game);
-        UpdateQuota();
     }
 
     void SetRunning(CancellationTokenSource? running, string text)
@@ -186,7 +150,7 @@ public partial class FindView : UserControl
         }
         catch (FindException ex) { message = ex.Message; }
         catch (OperationCanceledException) { }
-        finally { SetRunning(null, message); UpdateQuota(); }
+        finally { SetRunning(null, message); }
     }
 
     async void Find_Click(object sender, RoutedEventArgs e)

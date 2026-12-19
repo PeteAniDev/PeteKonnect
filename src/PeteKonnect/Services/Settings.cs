@@ -12,8 +12,6 @@ public sealed class AppSettings
     public int FollowUpDays { get; set; } = 7;
     public string AiModel { get; set; } = "sonnet";
     public AudienceRules Audience { get; set; } = new();
-    /// <summary>Find searches YouTube and Twitch with the accounts below instead of AI web search.</summary>
-    public bool UseApis { get; set; }
     /// <summary>Stored encrypted for this Windows user.</summary>
     [JsonConverter(typeof(ProtectedText))] public string YouTubeApiKey { get; set; } = "";
     public string TwitchClientId { get; set; } = "";
