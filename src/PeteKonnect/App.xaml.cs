@@ -20,13 +20,7 @@ public partial class App : Application
         if (_options.ExportIcon is string icon) { AppIcon.SaveIco(icon); Shutdown(); return; }
         DispatcherUnhandledException += OnUnhandledException;
 
-        // Scrolling over a closed drop-down scrolls the page. By default it would change the value without asking.
-        EventManager.RegisterClassHandler(typeof(ComboBox), UIElement.PreviewMouseWheelEvent, new MouseWheelEventHandler((s, wheel) =>
-        {
-            if (s is not ComboBox { IsDropDownOpen: false } box || VisualTreeHelper.GetParent(box) is not UIElement parent) return;
-            wheel.Handled = true;
-            parent.RaiseEvent(new MouseWheelEventArgs(wheel.MouseDevice, wheel.Timestamp, wheel.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = box });
-        }));
+        KeepWheelFromChangingValues();
 
         bool snapshot = _options.Snapshot is not null;
         if (!snapshot)
@@ -50,6 +44,15 @@ public partial class App : Application
             Shutdown(1);
         }
     }
+
+    /// <summary>Scrolling over a closed drop-down scrolls the page. By default it would change the value without asking.</summary>
+    static void KeepWheelFromChangingValues() =>
+        EventManager.RegisterClassHandler(typeof(ComboBox), UIElement.PreviewMouseWheelEvent, new MouseWheelEventHandler((s, wheel) =>
+        {
+            if (s is not ComboBox { IsDropDownOpen: false } box || VisualTreeHelper.GetParent(box) is not UIElement parent) return;
+            wheel.Handled = true;
+            parent.RaiseEvent(new MouseWheelEventArgs(wheel.MouseDevice, wheel.Timestamp, wheel.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = box });
+        }));
 
     void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {

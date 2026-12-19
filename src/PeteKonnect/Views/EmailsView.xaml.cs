@@ -22,6 +22,8 @@ public partial class EmailsView : UserControl
     List<EmailTemplate> _templates = new();
     ContactRow? _row;
     ComposedEmail? _email;
+    ContactRow? _emailFor; // whose email is in the boxes
+    string _emailKeys = "";
     bool _loading;
     TextBox _lastBox;
 
@@ -81,13 +83,18 @@ public partial class EmailsView : UserControl
 
     void ShowContact(ContactRow? row)
     {
-        // Coming back to the same contact keeps the edited text.
-        bool same = row is not null && row == _row && _email is not null;
         _row = row;
         Editor.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
         PickText.Visibility = row is null ? Visibility.Visible : Visibility.Collapsed;
         if (row is null) { _email = null; return; }
-        if (same) return;
+        if (row == _emailFor && _email is not null)
+        {
+            // Back at the same contact: an edited text stays, an untouched one is written again with the latest details.
+            if (!Edited) { Compose(); return; }
+            ToBox.Text = row.Email;
+            if (KeyIds(row) != _emailKeys) ShowWarnings(["This contact's Steam keys changed after this email was written. Press Undo my edits to write it again."]);
+            return;
+        }
         var kind = EmailComposer.NextKind(row.Outreach.Status);
         var template = EmailComposer.Pick(_templates, kind, row.Language) ?? _templates.FirstOrDefault();
         _loading = true;
@@ -101,6 +108,7 @@ public partial class EmailsView : UserControl
     void Compose()
     {
         if (_row is null) return;
+        (_emailFor, _emailKeys) = (_row, KeyIds(_row));
         KeysText.Text = _row.Keys.Count == 0 ? "none assigned" : $"{_row.Keys.Count} assigned";
         ToBox.Text = _row.Email;
         if ((TemplateBox.SelectedItem as TemplateItem)?.Template is not EmailTemplate t)
@@ -121,6 +129,8 @@ public partial class EmailsView : UserControl
         WarningText.Text = string.Join("\n", warnings);
     }
 
+    static string KeyIds(ContactRow row) => string.Join(",", row.Keys.Select(k => k.Id));
+
     bool Edited => _email is not null && (SubjectBox.Text != _email.Subject || BodyBox.Text.ReplaceLineEndings() != _email.Body.ReplaceLineEndings());
 
     void Search_TextChanged(object sender, TextChangedEventArgs e) { if (!_loading) FillContacts(); }
@@ -132,9 +142,9 @@ public partial class EmailsView : UserControl
     {
         if (_row is null) return;
         bool edited = Edited;
-        var before = string.Join(",", _row.Keys.Select(k => k.Id));
+        var before = KeyIds(_row);
         new ContactKeysWindow(_app, _row) { Owner = Owner }.ShowDialog();
-        if (before == string.Join(",", _row.Keys.Select(k => k.Id))) return;
+        if (before == KeyIds(_row)) return;
         if (edited && MessageBox.Show(Owner, "The keys changed. Write the email again from the template? Your edits to this email would be lost.", "Steam keys", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         { KeysText.Text = $"{_row.Keys.Count} assigned"; return; }
         Compose();

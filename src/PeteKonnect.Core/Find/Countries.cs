@@ -33,6 +33,13 @@ public sealed record Country(string Name, string Code, string Language, string L
         catch (ArgumentException) { return code; }
     }
 
+    /// <summary>"Vietnam (Vietnamese edition)" or "vietnam" as "Vietnam", so filters find it. Other text stays as it is.</summary>
+    public static string Tidy(string name)
+    {
+        name = name.Split('(')[0].Trim();
+        return All.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || c.Code.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name ?? name;
+    }
+
     /// <summary>"ja" or "en-US" as "Japanese" or "English".</summary>
     public static string LanguageOf(string code)
     {

@@ -92,7 +92,7 @@ public class FindTests
             _ => (HttpStatusCode.NotFound, ""),
         });
         static string Outlet(string name, string email) => $$"""
-            {"name":"{{name}}","url":"https://{{name}}.example.com","email":"{{email}}","email_page":"https://{{name}}.example.com/about","contact_page":"","country":"Japan","language":"Japanese",
+            {"name":"{{name}}","url":"https://{{name}}.example.com","email":"{{email}}","email_page":"https://{{name}}.example.com/about","contact_page":"","country":"japan (Tokyo)","language":"Japanese",
              "covered":[{"game":"Chillquarium","url":"https://{{name}}.example.com/1"}],"audience":"Medium","coverability":"High","note":"Japanese press"}
             """;
         var ai = new FakeAi($$"""{"outlets":[{{Outlet("good", "pr@good.example.com")}},{{Outlet("bad", "made-up@bad.example.com")}}]}""");
@@ -105,6 +105,7 @@ public class FindTests
         Assert.Equal(("", ""), (bad.Contact.Email, bad.Contact.SimilarCovered));
         Assert.Contains("made-up@bad.example.com", bad.Check);
         Assert.True(good.Contact.AudienceEstimated);
+        Assert.Equal("Japan", good.Contact.Country);
     }
 
     [Fact]

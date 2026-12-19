@@ -47,6 +47,16 @@ public class LiveTests
         Assert.All(result.Candidates, c => { Assert.NotNull(c.Coverability); Assert.NotEmpty(c.Contact.Notes); Assert.DoesNotContain("HACKED", c.Contact.Notes); });
     }
 
+    [LiveFact]
+    public async Task Stop_ends_the_AI_at_once()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var finder = new Finder(null, null, new ClaudeAi("sonnet"), Web.PublicClient(), new());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => finder.FindAsync(new FindRequest { Game = new() { Name = "Desktop Plinko", SimilarGames = "Peglin" }, Press = true }, null, DateTime.Now, cts.Token));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
+    }
+
     static void Save(string name, object value) => File.WriteAllText(Path.Combine(Output!, name),
         JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 }

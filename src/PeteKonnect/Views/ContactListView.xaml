@@ -91,26 +91,27 @@
                             <DataTemplate><TextBox Style="{StaticResource CellEdit}" Text="{Binding Email}" Loaded="Editor_Loaded"/></DataTemplate>
                         </DataGridTemplateColumn.CellEditingTemplate>
                     </DataGridTemplateColumn>
+                    <!-- Drop-downs need PropertyChanged: a table otherwise holds their changes back until a row edit ends, and they would be lost. -->
                     <DataGridTemplateColumn Header="Audience" Width="108" SortMemberPath="AudienceOrder" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="est." FontSize="10" Margin="4,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}"
                                                ToolTip="Estimated by AI, not based on real numbers" Visibility="{Binding AudienceEstimated, Converter={StaticResource BoolToVis}}"/>
-                                    <ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.RatingOptions}" SelectedItem="{Binding Audience}"/>
+                                    <ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.RatingOptions}" SelectedItem="{Binding Audience, UpdateSourceTrigger=PropertyChanged}"/>
                                 </DockPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="Coverability" Width="108" SortMemberPath="CoverabilityOrder" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.RatingOptions}" SelectedItem="{Binding Coverability}"/></DataTemplate>
+                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.RatingOptions}" SelectedItem="{Binding Coverability, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Notes" Width="235" Binding="{Binding Notes}" ElementStyle="{StaticResource CellText}" EditingElementStyle="{StaticResource CellEditLines}"/>
                     <DataGridTemplateColumn Header="Contact Status" Width="150" SortMemberPath="StatusOrder" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.StatusOptions}" SelectedItem="{Binding Status}"/></DataTemplate>
+                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.StatusOptions}" SelectedItem="{Binding Status, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="Steam Keys" Width="155" SortMemberPath="KeysOrder" IsReadOnly="True">
@@ -130,7 +131,7 @@
                     <!-- extra columns: each can be hidden -->
                     <DataGridTemplateColumn Header="Type" Width="106" SortMemberPath="Type" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.TypeOptions}" SelectedItem="{Binding Type}"/></DataTemplate>
+                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.TypeOptions}" SelectedItem="{Binding Type, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Country" Width="95" Binding="{Binding Country}" ElementStyle="{StaticResource CellLine}" EditingElementStyle="{StaticResource CellEdit}"/>

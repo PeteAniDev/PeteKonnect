@@ -344,7 +344,7 @@ public sealed class Finder(YouTubeClient? youtube, TwitchClient? twitch, IAi ai,
             Coverability = Labels.ParseRating(o.Str("coverability")), Check = string.Join(" ", checks),
             Contact = new Contact
             {
-                PrimaryMedia = o.Str("url"), Name = o.Str("name"), Email = email, Type = ContactType.Press, Country = o.Str("country"), Language = o.Str("language"),
+                PrimaryMedia = o.Str("url"), Name = o.Str("name"), Email = email, Type = ContactType.Press, Country = Find.Country.Tidy(o.Str("country")), Language = o.Str("language").Split('(')[0].Trim(),
                 OtherLinks = Links.ToWebUri(o.Str("contact_page")) is null ? "" : o.Str("contact_page"), Notes = o.Str("note"),
                 Audience = Labels.ParseRating(o.Str("audience")), AudienceEstimated = true, SimilarCovered = string.Join("\n", covered),
             },
