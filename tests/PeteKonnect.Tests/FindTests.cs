@@ -1,0 +1,202 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using PeteKonnect.Core;
+using PeteKonnect.Core.Find;
+
+namespace PeteKonnect.Tests;
+
+/// <summary>Answers web requests from a function, and remembers them.</summary>
+sealed class FakeWeb(Func<HttpRequestMessage, (HttpStatusCode, string)> answer) : HttpMessageHandler
+{
+    public List<string> Requests { get; } = new();
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        lock (Requests) Requests.Add(request.RequestUri!.ToString());
+        var (status, body) = answer(request);
+        return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, body.StartsWith('{') ? "application/json" : "text/html") });
+    }
+}
+
+sealed class FakeAi(params string[] answers) : IAi
+{
+    int _next;
+    public List<string> Prompts { get; } = new();
+
+    public Task<JsonElement> AskAsync(string system, string prompt, string schema, bool web, CancellationToken ct)
+    {
+        JsonDocument.Parse(schema); // a typo in a schema would only show up in a real run
+        Prompts.Add(prompt);
+        return Task.FromResult(JsonDocument.Parse(answers[_next++]).RootElement.Clone());
+    }
+}
+
+public class FindTests
+{
+    static readonly DateTime Now = new(2026, 12, 19);
+    static readonly Game Plinko = new() { Name = "Desktop Plinko", Genres = "Idler", SimilarGames = "Chillquarium\nDesktop Defender" };
+    static readonly Country Japan = Country.All.First(c => c.Code == "JP");
+
+    static (HttpStatusCode, string) YouTube(HttpRequestMessage r)
+    {
+        Assert.Equal("yt-key", r.Headers.GetValues("X-Goog-Api-Key").Single());
+        var url = r.RequestUri!.ToString();
+        static string Video(string id, string channel, string title) => $$$"""{"id":{"videoId":"{{{id}}}"},"snippet":{"channelId":"{{{channel}}}","title":"{{{title}}}","description":""}}""";
+        if (url.Contains("/search?")) return (HttpStatusCode.OK, url.Contains("q=Chillquarium")
+            ? $$"""{"items":[{{Video("v1", "UC1", "I&#39;m playing CHILLQUARIUM!")}},{{Video("v2", "UC2", "Chillquarium review")}},{{Video("v3", "UC3", "Some other fish game")}}]}"""
+            : $$"""{"items":[{{Video("v4", "UC1", "Desktop  Defender is fun")}}]}""");
+        if (url.Contains("/channels?")) return (HttpStatusCode.OK, """
+            {"items":[
+             {"id":"UC1","snippet":{"title":"Idle Cub","customUrl":"@idlecub","description":"Business: cub@example.com","country":"JP"},"statistics":{"subscriberCount":"61000","hiddenSubscriberCount":false},"contentDetails":{"relatedPlaylists":{"uploads":"UU1"}}},
+             {"id":"UC2","snippet":{"title":"US Channel","description":"","country":"US"},"statistics":{"subscriberCount":"5"},"contentDetails":{"relatedPlaylists":{"uploads":"UU2"}}}]}
+            """);
+        if (url.Contains("/playlistItems?")) return (HttpStatusCode.OK, """
+            {"items":[{"contentDetails":{"videoId":"a","videoPublishedAt":"2026-12-01T10:00:00Z"}},{"contentDetails":{"videoId":"b","videoPublishedAt":"2026-12-10T10:00:00Z"}}]}
+            """);
+        return (HttpStatusCode.OK, """
+            {"items":[{"id":"a","snippet":{"defaultAudioLanguage":"ja"},"statistics":{"viewCount":"40000"}},{"id":"b","snippet":{},"statistics":{"viewCount":"80000"}}]}
+            """);
+    }
+
+    static Finder Make(HttpMessageHandler web, IAi ai) => new(new(new(web), "yt-key"), new(new(web), "id", "secret"), ai, new(web), new());
+
+    [Fact]
+    public async Task YouTube_keeps_channels_that_cover_the_games_and_fit_the_country()
+    {
+        var web = new FakeWeb(YouTube);
+        var ai = new FakeAi("""{"channels":[{"id":0,"coverability":"High","note":"Covers idle games"},{"id":7,"coverability":"Low","note":"bogus id"}]}""");
+        var request = new FindRequest { Game = Plinko, Country = Japan, YouTube = true };
+        Assert.Equal(2, Finder.YouTubeSearches(request));
+        var result = await Make(web, ai).FindAsync(request, null, Now, default);
+
+        Assert.Empty(result.Problems);
+        var c = Assert.Single(result.Candidates); // UC2 is in the US, UC3 never covered the game
+        Assert.Equal(("https://www.youtube.com/@idlecub", "Idle Cub", "cub@example.com", "Japan", "Japanese"), (c.Contact.PrimaryMedia, c.Contact.Name, c.Contact.Email, c.Contact.Country, c.Contact.Language));
+        Assert.Equal((61000, 60000, new DateOnly(2026, 12, 10)), (c.Contact.Followers, c.Contact.AverageViews, c.Contact.LastActive));
+        Assert.Equal((Rating.High, Rating.High, "Covers idle games"), (c.Contact.Audience, c.Coverability, c.Contact.Notes));
+        Assert.Equal("Chillquarium - https://www.youtube.com/watch?v=v1\nDesktop Defender - https://www.youtube.com/watch?v=v4", c.Contact.SimilarCovered);
+        Assert.Equal(2, web.Requests.Count(r => r.Contains("/search?") && r.Contains("regionCode=JP") && r.Contains("relevanceLanguage=ja")));
+        Assert.DoesNotContain("cub@example.com", web.Requests);
+    }
+
+    [Fact]
+    public async Task A_used_up_quota_is_explained_and_press_still_runs()
+    {
+        var web = new FakeWeb(r => r.RequestUri!.Host switch
+        {
+            "www.googleapis.com" => (HttpStatusCode.Forbidden, """{"error":{"message":"x","errors":[{"reason":"quotaExceeded"}]}}"""),
+            "good.example.com" when r.RequestUri.AbsolutePath == "/about" => (HttpStatusCode.OK, "<a href='mailto:pr&#64;good.example.com'>mail</a>"),
+            "good.example.com" => (HttpStatusCode.OK, "<h1>Chillquarium review</h1>"),
+            "bad.example.com" => (HttpStatusCode.OK, "<p>nothing here</p>"),
+            _ => (HttpStatusCode.NotFound, ""),
+        });
+        static string Outlet(string name, string email) => $$"""
+            {"name":"{{name}}","url":"https://{{name}}.example.com","email":"{{email}}","email_page":"https://{{name}}.example.com/about","contact_page":"","country":"Japan","language":"Japanese",
+             "covered":[{"game":"Chillquarium","url":"https://{{name}}.example.com/1"}],"audience":"Medium","coverability":"High","note":"Japanese press"}
+            """;
+        var ai = new FakeAi($$"""{"outlets":[{{Outlet("good", "pr@good.example.com")}},{{Outlet("bad", "made-up@bad.example.com")}}]}""");
+        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = Japan, YouTube = true, Press = true }, null, Now, default);
+
+        Assert.Contains("limit is used up", Assert.Single(result.Problems));
+        var good = result.Candidates.Single(c => c.Contact.Name == "good");
+        var bad = result.Candidates.Single(c => c.Contact.Name == "bad");
+        Assert.Equal(("pr@good.example.com", "Chillquarium - https://good.example.com/1", ""), (good.Contact.Email, good.Contact.SimilarCovered, good.Check));
+        Assert.Equal(("", ""), (bad.Contact.Email, bad.Contact.SimilarCovered));
+        Assert.Contains("made-up@bad.example.com", bad.Check);
+        Assert.True(good.Contact.AudienceEstimated);
+    }
+
+    [Fact]
+    public async Task Twitch_is_filtered_by_language_and_has_no_country()
+    {
+        var web = new FakeWeb(r =>
+        {
+            var url = r.RequestUri!.ToString();
+            if (r.RequestUri.Host == "id.twitch.tv") return (HttpStatusCode.OK, """{"access_token":"tok"}""");
+            Assert.Equal("Bearer tok", r.Headers.Authorization!.ToString());
+            if (url.Contains("/games?")) return (HttpStatusCode.OK, url.Contains("Chillquarium") ? """{"data":[{"id":"99"}]}""" : """{"data":[]}""");
+            if (url.Contains("game_id=99")) return (HttpStatusCode.OK, """{"data":[{"user_id":"5","title":"fish","url":"https://www.twitch.tv/videos/1"}]}""");
+            if (url.Contains("/videos?")) return (HttpStatusCode.OK, """{"data":[{"view_count":100,"created_at":"2026-12-02T00:00:00Z","language":"ja"},{"view_count":300,"created_at":"2026-12-05T00:00:00Z","language":"ja"}]}""");
+            if (url.Contains("/followers?")) return (HttpStatusCode.OK, """{"total":30000,"data":[]}""");
+            return (HttpStatusCode.OK, """{"data":[{"id":"5","login":"streamer","display_name":"Streamer","description":"hi"}]}""");
+        });
+        var result = await Make(web, new FakeAi("""{"channels":[]}""")).FindAsync(new FindRequest { Game = Plinko, Country = Japan, Twitch = true }, null, Now, default);
+        var c = Assert.Single(result.Candidates).Contact;
+        Assert.Equal(("https://www.twitch.tv/streamer", "", "Japanese", 30000, 200, Rating.Medium), (c.PrimaryMedia, c.Country, c.Language, c.Followers, c.AverageViews, c.Audience));
+        Assert.Contains(web.Requests, u => u.Contains("game_id=99") && u.Contains("language=ja"));
+    }
+
+    [Fact]
+    public async Task Audience_filter_and_missing_accounts()
+    {
+        var finder = new Finder(new(new(new FakeWeb(YouTube)), "yt-key"), null, new FakeAi(), new(new FakeWeb(YouTube)), new());
+        var result = await finder.FindAsync(new FindRequest { Game = Plinko, Country = Japan, YouTube = true, Twitch = true, Audience = [Rating.Low] }, null, Now, default);
+        Assert.Empty(result.Candidates);
+        Assert.Equal("Twitch: add your app ID and secret in Settings first.", Assert.Single(result.Problems));
+    }
+
+    [Fact]
+    public async Task Refresh_updates_numbers_but_not_what_the_user_wrote()
+    {
+        var c = new Contact { Name = "My name", PrimaryMedia = "https://youtube.com/@idlecub", Type = ContactType.YouTube, Audience = Rating.Low, Email = "mine@example.com" };
+        var press = new Contact { Name = "Press", PrimaryMedia = "https://a.com", Type = ContactType.Press };
+        var web = new FakeWeb(YouTube);
+        var (updated, problems) = await Make(web, new FakeAi()).RefreshAsync([c, press], null, Now, default);
+        Assert.Empty(problems);
+        Assert.Same(c, Assert.Single(updated));
+        Assert.Equal(("My name", "mine@example.com", Rating.Low, 61000, 60000, "Japan"), (c.Name, c.Email, c.Audience, c.Followers, c.AverageViews, c.Country));
+        Assert.Contains(web.Requests, u => u.Contains("forHandle=@idlecub") || u.Contains("forHandle=%40idlecub"));
+        Assert.DoesNotContain(web.Requests, u => u.Contains("/search?"));
+
+        Assert.False(Finder.MustClearStats(c, Now.AddDays(29)));
+        Assert.True(Finder.MustClearStats(c, Now.AddDays(31)));
+        c.StatsUpdated = null; // typed in by hand
+        Assert.False(Finder.MustClearStats(c, Now.AddDays(31)));
+    }
+
+    [Fact]
+    public async Task Suggested_games_fill_the_editable_list()
+    {
+        var ai = new FakeAi("""{"games":[{"name":"Desktop Plinko","local_name":""},{"name":"Bongo Cat","local_name":"ボンゴキャット"},{"name":"A|B","local_name":"a b"}]}""");
+        Assert.Equal("Bongo Cat | ボンゴキャット\nA B", await Make(new FakeWeb(_ => default), ai).SuggestGamesAsync(Plinko, Japan, default));
+    }
+
+    [Theory]
+    [InlineData("Chillquarium", "My CHILLQUARIUM tank", true)]
+    [InlineData("Peglin", "Peglins are great", false)]
+    [InlineData("Let's Build a Zoo", "lets build a zoo: part 2", true)]
+    [InlineData("ボンゴキャット", "【実況】ボンゴキャットで遊ぶ", true)]
+    [InlineData("Rusty's Retirement", "Rusty’s Retirement", true)]
+    public void Game_names_are_found_as_whole_words(string game, string text, bool expected) => Assert.Equal(expected, new SearchGame(game, []).IsIn(text));
+
+    [Fact]
+    public void Steam_links_and_tags()
+    {
+        Assert.Equal(5069840, SteamStore.ParseAppId("https://store.steampowered.com/app/5069840/Desktop_Plinko/"));
+        Assert.Equal(5069840, SteamStore.ParseAppId(" 5069840 "));
+        Assert.Null(SteamStore.ParseAppId("https://store.steampowered.com/bundle/12"));
+        Assert.Equal(["Idler", "Beat 'em up"], SteamStore.ParseTags("<a href=\"x\" class=\"app_tag\" style=\"display: none;\">\r\n\tIdler\t</a><a class=\"app_tag\">Beat &#39;em up</a><div class=\"app_tag add_button\">+</div>"));
+    }
+
+    [Fact]
+    public void Only_a_creators_own_site_counts() =>
+        Assert.Equal(["https://mysite.com/me"], Finder.OwnSites("Me: https://mysite.com/me, tw https://x.com/me http://shop.amazon.com/a http://localhost:80/x"));
+
+    [Theory]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("172.20.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("::ffff:10.0.0.1", false)]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("2606:4700::1", true)]
+    public void Found_links_never_reach_the_local_network(string ip, bool expected) => Assert.Equal(expected, Web.IsPublic(IPAddress.Parse(ip)));
+
+    [Fact]
+    public void A_failed_AI_answer_says_why()
+    {
+        Assert.Contains("Not logged in", Assert.Throws<FindException>(() => ClaudeAi.ReadAnswer("""{"is_error":true,"result":"Not logged in"}""", "")).Message);
+        Assert.Contains("boom", Assert.Throws<FindException>(() => ClaudeAi.ReadAnswer("", "boom")).Message);
+    }
+}
