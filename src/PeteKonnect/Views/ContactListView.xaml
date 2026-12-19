@@ -1,0 +1,196 @@
+<UserControl x:Class="PeteKonnect.Views.ContactListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:PeteKonnect.Controls"
+             xmlns:s="clr-namespace:PeteKonnect.Services">
+    <DockPanel Background="White">
+        <!-- filters -->
+        <Border DockPanel.Dock="Top" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Top" Height="33">
+                    <Button Content="+ Add contact" Style="{StaticResource PrimaryButton}" Padding="10,5" Click="Add_Click"/>
+                    <Button Content="Import sheet…" Style="{StaticResource DefaultButton}" Margin="6,0,0,0" Click="Import_Click"
+                            ToolTip="In Google Sheets: File > Download > Comma-separated values (.csv)"/>
+                    <Button Content="Export…" Style="{StaticResource DefaultButton}" Margin="6,0,0,0" Click="Export_Click"
+                            ToolTip="Saves the rows shown now as a CSV file, including their Steam keys"/>
+                    <Button x:Name="RefreshButton" Content="Update numbers" Style="{StaticResource DefaultButton}" Margin="6,0,0,0" Click="Refresh_Click"
+                            ToolTip="Reads followers, average views and last activity again for the selected rows, or for every row shown"/>
+                    <c:FilterDropdown x:Name="ColumnsDropdown" Caption="Columns" IsPlainList="True" Margin="6,0,0,0"/>
+                </StackPanel>
+                <WrapPanel>
+                    <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Tag="Search" Width="170" Margin="0,0,6,0" TextChanged="Search_TextChanged"/>
+                    <c:FilterDropdown x:Name="StatusFilter" Caption="Status" Margin="0,0,6,0"/>
+                    <c:FilterDropdown x:Name="TypeFilter" Caption="Type" Margin="0,0,6,0"/>
+                    <c:FilterDropdown x:Name="CountryFilter" Caption="Country" Margin="0,0,6,0"/>
+                    <c:FilterDropdown x:Name="LanguageFilter" Caption="Language" Margin="0,0,6,0"/>
+                    <c:FilterDropdown x:Name="AudienceFilter" Caption="Audience" Margin="0,0,6,0"/>
+                    <c:FilterDropdown x:Name="CoverabilityFilter" Caption="Coverability" Margin="0,0,6,0"/>
+                    <ToggleButton x:Name="DueToggle" Content="Follow-up due" Style="{StaticResource DefaultButton}" Margin="0,0,8,0" Click="Due_Click"/>
+                    <Button x:Name="ClearButton" Content="Clear filters" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Click="Clear_Click"/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- saved views, like sheet tabs -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Background="White">
+            <DockPanel LastChildFill="False">
+                <ListBox x:Name="ViewTabs" Style="{StaticResource PlainList}" ItemContainerStyle="{StaticResource SheetTab}" SelectionChanged="ViewTabs_SelectionChanged"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+                <Button x:Name="SaveViewButton" Content="+ Save these filters as a tab" Style="{StaticResource LinkButton}" Margin="12,0" VerticalAlignment="Center" Click="SaveView_Click"/>
+                <Button x:Name="UpdateViewButton" Content="Update this tab" Style="{StaticResource LinkButton}" Margin="4,0" VerticalAlignment="Center" Click="UpdateView_Click"/>
+                <TextBlock x:Name="CountText" DockPanel.Dock="Right" Margin="12,0" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+            </DockPanel>
+        </Border>
+
+        <Grid>
+            <DataGrid x:Name="Table" FrozenColumnCount="2" SelectionMode="Extended" SelectionUnit="FullRow" ContextMenuOpening="Table_ContextMenuOpening">
+                <DataGrid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Write _email…" Click="WriteEmail_Click"/>
+                        <MenuItem Header="Steam _keys…" Click="Keys_Click"/>
+                        <MenuItem Header="_Open primary media" Click="OpenMedia_Click"/>
+                        <MenuItem Header="_Copy email address" Click="CopyEmail_Click"/>
+                        <Separator/>
+                        <MenuItem x:Name="SetStatusMenu" Header="Set _status"/>
+                        <MenuItem Header="_Update numbers" Click="Refresh_Click"/>
+                        <Separator/>
+                        <MenuItem Header="_Delete…" Click="Delete_Click"/>
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Primary Media" Width="165" CellStyle="{StaticResource MediaCell}" SortMemberPath="PrimaryMedia">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Style="{StaticResource CellLine}" ToolTip="{Binding PrimaryMedia}" Visibility="{Binding PrimaryMedia, Converter={StaticResource TextToVis}}">
+                                    <Hyperlink Click="Link_Click" Tag="{Binding PrimaryMedia}" Foreground="{StaticResource AccentBrush}"><Run Text="{Binding PrimaryMedia, Mode=OneWay}"/></Hyperlink>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate><TextBox Style="{StaticResource CellEdit}" Text="{Binding PrimaryMedia}" Loaded="Editor_Loaded"/></DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Name" Width="150" Binding="{Binding Name}" CellStyle="{StaticResource NameCell}" ElementStyle="{StaticResource CellText}" EditingElementStyle="{StaticResource CellEdit}"/>
+                    <DataGridTemplateColumn Header="Email" Width="185" CellStyle="{StaticResource EmailCell}" SortMemberPath="Email">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock x:Name="T" Style="{StaticResource CellLine}" Text="{Binding Email}" ToolTip="{Binding Email}" Foreground="{StaticResource AccentBrush}"/>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding EmailInvalid}" Value="True">
+                                        <Setter TargetName="T" Property="Foreground" Value="#CB2431"/>
+                                        <Setter TargetName="T" Property="ToolTip" Value="This isn't a valid email address"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate><TextBox Style="{StaticResource CellEdit}" Text="{Binding Email}" Loaded="Editor_Loaded"/></DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Audience" Width="108" SortMemberPath="AudienceOrder" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="est." FontSize="10" Margin="4,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}"
+                                               ToolTip="Estimated by AI, not based on real numbers" Visibility="{Binding AudienceEstimated, Converter={StaticResource BoolToVis}}"/>
+                                    <ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.RatingOptions}" SelectedItem="{Binding Audience}"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Coverability" Width="108" SortMemberPath="CoverabilityOrder" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.RatingOptions}" SelectedItem="{Binding Coverability}"/></DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Notes" Width="235" Binding="{Binding Notes}" ElementStyle="{StaticResource CellText}" EditingElementStyle="{StaticResource CellEditLines}"/>
+                    <DataGridTemplateColumn Header="Contact Status" Width="150" SortMemberPath="StatusOrder" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.StatusOptions}" SelectedItem="{Binding Status}"/></DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Steam Keys" Width="155" SortMemberPath="KeysOrder" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button x:Name="B" Style="{StaticResource LinkButton}" Click="KeysCell_Click" Content="{Binding KeysText}" ToolTip="See, assign or unassign keys"/>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding KeysText}" Value="">
+                                        <Setter TargetName="B" Property="Content" Value="+ Assign"/>
+                                        <Setter TargetName="B" Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- extra columns: each can be hidden -->
+                    <DataGridTemplateColumn Header="Type" Width="106" SortMemberPath="Type" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.TypeOptions}" SelectedItem="{Binding Type}"/></DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Country" Width="95" Binding="{Binding Country}" ElementStyle="{StaticResource CellLine}" EditingElementStyle="{StaticResource CellEdit}"/>
+                    <DataGridTextColumn Header="Language" Width="90" Binding="{Binding Language}" ElementStyle="{StaticResource CellLine}" EditingElementStyle="{StaticResource CellEdit}"/>
+                    <DataGridTextColumn Header="Other Links" Width="130" Binding="{Binding OtherLinks}" ElementStyle="{StaticResource CellText}" EditingElementStyle="{StaticResource CellEditLines}"/>
+                    <DataGridTextColumn Header="Followers" Width="85" Binding="{Binding Followers}" SortMemberPath="FollowersOrder" ElementStyle="{StaticResource CellLine}" EditingElementStyle="{StaticResource CellEdit}"/>
+                    <DataGridTextColumn Header="Average Views" Width="105" Binding="{Binding AverageViews}" SortMemberPath="ViewsOrder" ElementStyle="{StaticResource CellLine}" EditingElementStyle="{StaticResource CellEdit}"/>
+                    <DataGridTextColumn Header="Last Active" Width="90" Binding="{Binding LastActive}" ElementStyle="{StaticResource CellLine}" EditingElementStyle="{StaticResource CellEdit}"/>
+                    <DataGridTemplateColumn Header="Similar Games Covered" Width="190" SortMemberPath="SimilarCovered">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ItemsControl ItemsSource="{Binding SimilarItems}" MaxHeight="52" Focusable="False" ToolTip="{Binding SimilarCovered}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource CellLine}"><Hyperlink Click="Link_Click" Tag="{Binding Link}" Foreground="{StaticResource AccentBrush}" TextDecorations="{x:Null}"><Run Text="{Binding Name, Mode=OneWay}"/></Hyperlink></TextBlock>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate><TextBox Style="{StaticResource CellEditLines}" Text="{Binding SimilarCovered}" Loaded="Editor_Loaded"/></DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Last Contacted" Width="105" Binding="{Binding LastContacted}" ElementStyle="{StaticResource CellLine}" EditingElementStyle="{StaticResource CellEdit}"/>
+                    <DataGridTemplateColumn Header="Follow-up Date" Width="108" SortMemberPath="FollowUp">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border x:Name="B" CornerRadius="9" Padding="7,2" HorizontalAlignment="Left"><TextBlock x:Name="T" Text="{Binding FollowUp}"/></Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsDue}" Value="True">
+                                        <Setter TargetName="B" Property="Background" Value="#FFCFC9"/>
+                                        <Setter TargetName="B" Property="ToolTip" Value="Follow-up is due"/>
+                                        <Setter TargetName="T" Property="Foreground" Value="#B10202"/>
+                                        <Setter TargetName="T" Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate><TextBox Style="{StaticResource CellEdit}" Text="{Binding FollowUp}" Loaded="Editor_Loaded"/></DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Coverage Link" Width="150" SortMemberPath="CoverageLink">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Style="{StaticResource CellLine}" ToolTip="{Binding CoverageLink}" Visibility="{Binding CoverageLink, Converter={StaticResource TextToVis}}">
+                                    <Hyperlink Click="Link_Click" Tag="{Binding CoverageLink}" Foreground="{StaticResource AccentBrush}"><Run Text="{Binding CoverageLink, Mode=OneWay}"/></Hyperlink>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate><TextBox Style="{StaticResource CellEdit}" Text="{Binding CoverageLink}" Loaded="Editor_Loaded"/></DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+            <StackPanel x:Name="EmptyHint" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}"/>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

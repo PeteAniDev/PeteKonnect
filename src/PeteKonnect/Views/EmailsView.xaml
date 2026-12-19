@@ -1,0 +1,114 @@
+<UserControl x:Class="PeteKonnect.Views.EmailsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:PeteKonnect.Controls">
+    <TabControl x:Name="Tabs" Style="{StaticResource DocTabControl}" SelectionChanged="Tabs_SelectionChanged">
+        <TabItem Header="Write">
+            <Grid Background="White">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="310"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="10,10,10,8">
+                            <c:FilterDropdown x:Name="StatusFilter" DockPanel.Dock="Right" Caption="Status" Margin="6,0,0,0"/>
+                            <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Tag="Search contacts" TextChanged="Search_TextChanged"/>
+                        </DockPanel>
+                        <ListBox x:Name="ContactList" Style="{StaticResource PlainList}" SelectionChanged="ContactList_SelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="10,7">
+                                        <Border DockPanel.Dock="Right" CornerRadius="9" Padding="8,2" VerticalAlignment="Center" Margin="8,0,0,0" Background="{Binding Status, Converter={StaticResource PillBrush}}">
+                                            <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{Binding Status, Converter={StaticResource PillBrush}, ConverterParameter=fg}"/>
+                                        </Border>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="Mail" Text="{Binding Email}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Email}" Value="">
+                                            <Setter TargetName="Mail" Property="Text" Value="no email address"/>
+                                            <Setter TargetName="Mail" Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+                <TextBlock x:Name="PickText" Grid.Column="1" Text="Pick a contact to write to." HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}"/>
+                <DockPanel x:Name="Editor" Grid.Column="1" Margin="20,14" Visibility="Collapsed">
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,10">
+                        <TextBlock Text="Template" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="TemplateBox" Width="220" SelectionChanged="TemplateBox_SelectionChanged"/>
+                        <Button Content="Steam keys…" Style="{StaticResource DefaultButton}" Margin="10,0,0,0" Click="Keys_Click"/>
+                        <TextBlock x:Name="KeysText" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <Button x:Name="ResetButton" DockPanel.Dock="Right" Content="Undo my edits" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Click="Reset_Click"/>
+                    </DockPanel>
+                    <Border x:Name="WarningBox" DockPanel.Dock="Top" Background="{StaticResource WarningBgBrush}" BorderBrush="{StaticResource WarningLineBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,10">
+                        <TextBlock x:Name="WarningText" TextWrapping="Wrap"/>
+                    </Border>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="Open in mail app" Style="{StaticResource PrimaryButton}" Click="Open_Click"/>
+                        <Button Content="Copy address" Style="{StaticResource DefaultButton}" Margin="8,0,0,0" Click="CopyTo_Click"/>
+                        <Button Content="Copy subject" Style="{StaticResource DefaultButton}" Margin="8,0,0,0" Click="CopySubject_Click"/>
+                        <Button Content="Copy text" Style="{StaticResource DefaultButton}" Margin="8,0,0,0" Click="CopyBody_Click"/>
+                        <Button x:Name="SentButton" Content="Mark as sent" Style="{StaticResource DefaultButton}" Margin="24,0,0,0" Click="Sent_Click"/>
+                        <TextBlock x:Name="SentText" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    </StackPanel>
+                    <Grid DockPanel.Dock="Top">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/>
+                            <RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="To" VerticalAlignment="Center"/>
+                        <TextBox x:Name="ToBox" Grid.Column="1" Style="{StaticResource InputBox}" IsReadOnly="True" Background="{StaticResource BoxBrush}" Margin="0,0,0,6"/>
+                        <TextBlock Grid.Row="1" Text="Subject" VerticalAlignment="Center"/>
+                        <TextBox x:Name="SubjectBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource InputBox}" Margin="0,0,0,10"/>
+                    </Grid>
+                    <TextBox x:Name="BodyBox" Style="{StaticResource Multiline}" FontSize="13" Padding="10,8"/>
+                </DockPanel>
+            </Grid>
+        </TabItem>
+        <TabItem Header="Templates">
+            <Grid Background="White">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="310"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Bottom" Content="+ Add a language…" Style="{StaticResource DefaultButton}" Margin="10" Click="AddLanguage_Click"/>
+                        <ListBox x:Name="TemplateList" Style="{StaticResource PlainList}" SelectionChanged="TemplateList_SelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding Label}" Margin="12,9"/></DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+                <DockPanel x:Name="TemplateEditor" Grid.Column="1" Margin="20,14" Visibility="Collapsed">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock x:Name="TemplateTitle" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="Click a field to put it where the cursor is:" Margin="0,0,0,4"/>
+                        <WrapPanel x:Name="FieldButtons" Margin="0,0,0,10"/>
+                        <TextBlock Text="Subject" Margin="0,0,0,4"/>
+                        <TextBox x:Name="TemplateSubject" Style="{StaticResource InputBox}" Margin="0,0,0,10" TextChanged="Template_TextChanged" GotKeyboardFocus="Template_Focus"/>
+                        <TextBlock Text="Text" Margin="0,0,0,4"/>
+                    </StackPanel>
+                    <DockPanel DockPanel.Dock="Bottom" LastChildFill="False" Margin="0,12,0,0">
+                        <Button x:Name="SaveTemplateButton" Content="Save template" Style="{StaticResource PrimaryButton}" Click="SaveTemplate_Click"/>
+                        <TextBlock x:Name="TemplateState" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <Button DockPanel.Dock="Right" Content="Delete template…" Style="{StaticResource DefaultButton}" Click="DeleteTemplate_Click"/>
+                    </DockPanel>
+                    <TextBox x:Name="TemplateBody" Style="{StaticResource Multiline}" FontSize="13" Padding="10,8" TextChanged="Template_TextChanged" GotKeyboardFocus="Template_Focus"/>
+                </DockPanel>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>

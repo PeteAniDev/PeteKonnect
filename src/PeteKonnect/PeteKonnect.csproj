@@ -1,15 +1,27 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
-  <ItemGroup>
-    <ProjectReference Include="..\PeteKonnect.Core\PeteKonnect.Core.csproj" />
-  </ItemGroup>
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
+    <AssemblyName>PeteKonnect</AssemblyName>
+    <RootNamespace>PeteKonnect</RootNamespace>
+    <Product>PeteKonnect</Product>
+    <Version>0.1.0</Version>
   </PropertyGroup>
+
+  <PropertyGroup Condition="Exists('PeteKonnect.ico')">
+    <ApplicationIcon>PeteKonnect.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PeteKonnect.Core\PeteKonnect.Core.csproj" />
+  </ItemGroup>
 
 </Project>

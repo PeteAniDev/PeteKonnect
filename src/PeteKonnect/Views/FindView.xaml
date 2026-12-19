@@ -1,0 +1,119 @@
+<UserControl x:Class="PeteKonnect.Views.FindView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="White">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="310"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="14,10,14,14">
+                    <TextBlock x:Name="QuotaText" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+                    <Button x:Name="FindButton" Content="Find" Style="{StaticResource PrimaryButton}" Padding="12,8" Click="Find_Click"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="Criteria" Margin="14,4,14,0">
+                        <TextBlock Text="Where" Style="{StaticResource SectionHeader}"/>
+                        <CheckBox x:Name="YouTubeCheck" Content="YouTube" Margin="0,3" Click="Criteria_Changed"/>
+                        <CheckBox x:Name="TwitchCheck" Content="Twitch" Margin="0,3" Click="Criteria_Changed"/>
+                        <CheckBox x:Name="PressCheck" Content="Press (AI web search, takes a few minutes)" Margin="0,3" IsChecked="True" Click="Criteria_Changed"/>
+                        <TextBlock Text="Country" Style="{StaticResource SectionHeader}"/>
+                        <ComboBox x:Name="CountryBox" SelectionChanged="Country_Changed"/>
+                        <TextBlock x:Name="CountryHint" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                        <TextBlock Text="Audience" Style="{StaticResource SectionHeader}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox x:Name="HighCheck" Content="High" IsChecked="True" Margin="0,0,16,0"/>
+                            <CheckBox x:Name="MediumCheck" Content="Medium" IsChecked="True" Margin="0,0,16,0"/>
+                            <CheckBox x:Name="LowCheck" Content="Low" IsChecked="True"/>
+                        </StackPanel>
+                        <DockPanel Margin="0,14,0,6">
+                            <Button x:Name="SuggestButton" DockPanel.Dock="Right" Content="Suggest with AI" Style="{StaticResource LinkButton}" Click="Suggest_Click"/>
+                            <TextBlock Text="Similar games" Style="{StaticResource SectionHeader}" Margin="0"/>
+                        </DockPanel>
+                        <TextBox x:Name="SimilarBox" Style="{StaticResource Multiline}" Height="170" LostFocus="Similar_LostFocus" TextChanged="Similar_TextChanged"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0" Text="One per line, the first 10 are used. Add another spelling after a bar: Bongo Cat | ボンゴキャット"/>
+                        <TextBlock Text="Genres to search too (up to 3)" Style="{StaticResource SectionHeader}"/>
+                        <WrapPanel x:Name="GenrePanel"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+        <DockPanel Grid.Column="1">
+            <Border x:Name="ProblemBox" DockPanel.Dock="Top" Background="{StaticResource WarningBgBrush}" BorderBrush="{StaticResource WarningLineBrush}" BorderThickness="0,0,0,1" Padding="12,8" Visibility="Collapsed">
+                <TextBlock x:Name="ProblemText" TextWrapping="Wrap"/>
+            </Border>
+            <Border x:Name="ResultBar" DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="12,8" Visibility="Collapsed">
+                <DockPanel LastChildFill="False">
+                    <Button x:Name="AddButton" Style="{StaticResource PrimaryButton}" Click="Add_Click"/>
+                    <Button Content="Tick all" Style="{StaticResource LinkButton}" Margin="14,0,0,0" VerticalAlignment="Center" Click="TickAll_Click"/>
+                    <Button Content="Untick all" Style="{StaticResource LinkButton}" Margin="10,0,0,0" VerticalAlignment="Center" Click="UntickAll_Click"/>
+                    <TextBlock x:Name="ResultText" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                </DockPanel>
+            </Border>
+            <Grid>
+                <DataGrid x:Name="Table" IsReadOnly="True" FrozenColumnCount="2" SelectionUnit="FullRow" Visibility="Collapsed">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="34" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><CheckBox IsChecked="{Binding IsTicked, UpdateSourceTrigger=PropertyChanged}" Focusable="False"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Name" Width="190" CellStyle="{StaticResource NameCell}" SortMemberPath="C.Contact.Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CellLine}" ToolTip="{Binding C.Contact.PrimaryMedia}"><Hyperlink Click="Link_Click" Tag="{Binding C.Contact.PrimaryMedia}" Foreground="{StaticResource TextBrush}"><Run Text="{Binding C.Contact.Name, Mode=OneWay}"/></Hyperlink></TextBlock>
+                                        <TextBlock Text="Already in your list" FontSize="10" FontWeight="Normal" Foreground="{StaticResource AccentBrush}" Visibility="{Binding IsKnown, Converter={StaticResource BoolToVis}}"
+                                                   ToolTip="Adding them again only fills their blanks"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Type" Width="70" Binding="{Binding C.Contact.Type}"/>
+                        <DataGridTextColumn Header="Country" Width="90" Binding="{Binding Country}"/>
+                        <DataGridTextColumn Header="Language" Width="80" Binding="{Binding C.Contact.Language}"/>
+                        <DataGridTemplateColumn Header="Audience" Width="105" SortMemberPath="AudienceOrder">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ContentControl Content="{Binding Audience}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False"/>
+                                        <TextBlock Text="est." FontSize="10" Margin="5,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" ToolTip="Estimated by AI, not based on real numbers" Visibility="{Binding C.Contact.AudienceEstimated, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Coverability" Width="100" SortMemberPath="CoverabilityOrder">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><ContentControl Content="{Binding Coverability}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Notes" Width="240" Binding="{Binding C.Contact.Notes}" ElementStyle="{StaticResource CellText}"/>
+                        <DataGridTextColumn Header="Followers" Width="85" Binding="{Binding C.Contact.Followers, StringFormat=N0}"/>
+                        <DataGridTextColumn Header="Average Views" Width="100" Binding="{Binding C.Contact.AverageViews, StringFormat=N0}"/>
+                        <DataGridTextColumn Header="Last Active" Width="85" Binding="{Binding C.Contact.LastActive, StringFormat=yyyy-MM-dd}"/>
+                        <DataGridTemplateColumn Header="Similar Games Covered" Width="180" SortMemberPath="C.Contact.SimilarCovered">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ItemsControl ItemsSource="{Binding Covered}" MaxHeight="52" Focusable="False" ToolTip="{Binding C.Contact.SimilarCovered}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource CellLine}"><Hyperlink Click="Link_Click" Tag="{Binding Link}" Foreground="{StaticResource AccentBrush}" TextDecorations="{x:Null}"><Run Text="{Binding Name, Mode=OneWay}"/></Hyperlink></TextBlock>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Email" Width="180" Binding="{Binding C.Contact.Email}" CellStyle="{StaticResource EmailCell}"/>
+                        <DataGridTextColumn Header="To check" Width="260" Binding="{Binding C.Check}" ElementStyle="{StaticResource CellText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <StackPanel x:Name="Waiting" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                    <TextBlock x:Name="WaitingText" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <ProgressBar x:Name="Progress" Width="260" Height="4" Margin="0,14,0,0" IsIndeterminate="True" BorderThickness="0" Background="{StaticResource LineBrush}" Foreground="{StaticResource AccentBrush}" Visibility="Collapsed"/>
+                </StackPanel>
+            </Grid>
+        </DockPanel>
+    </Grid>
+</UserControl>

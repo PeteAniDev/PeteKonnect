@@ -1,0 +1,47 @@
+<UserControl x:Class="PeteKonnect.Views.KeysView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:PeteKonnect.Controls">
+    <DockPanel Background="White">
+        <Border DockPanel.Dock="Top" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+            <DockPanel LastChildFill="False">
+                <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Tag="Search keys or contacts" Width="220" Margin="0,0,6,0" TextChanged="Filter_Changed"/>
+                <c:FilterDropdown x:Name="StateFilter" Caption="State" Margin="0,0,12,0"/>
+                <TextBlock x:Name="CountText" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                <Button DockPanel.Dock="Right" Content="Import keys…" Style="{StaticResource PrimaryButton}" Padding="10,5" Margin="6,0,0,0" Click="Import_Click" ToolTip="A .txt file with one key per line"/>
+                <Button x:Name="DeleteButton" DockPanel.Dock="Right" Content="Delete…" Style="{StaticResource DefaultButton}" Margin="6,0,0,0" Click="Delete_Click"/>
+                <Button x:Name="UnassignButton" DockPanel.Dock="Right" Content="Unassign…" Style="{StaticResource DefaultButton}" Margin="6,0,0,0" Click="Unassign_Click"/>
+                <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="Copy" Style="{StaticResource DefaultButton}" Margin="6,0,0,0" Click="Copy_Click"/>
+                <Button x:Name="AssignButton" DockPanel.Dock="Right" Content="Assign to contact…" Style="{StaticResource DefaultButton}" Click="Assign_Click"/>
+            </DockPanel>
+        </Border>
+        <Grid>
+            <DataGrid x:Name="Table" IsReadOnly="True" SelectionMode="Extended" SelectionUnit="FullRow" SelectionChanged="Table_SelectionChanged">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Key" Width="280" Binding="{Binding Key.Key}" FontFamily="Consolas" FontSize="13"/>
+                    <DataGridTemplateColumn Header="State" Width="110" SortMemberPath="State">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border x:Name="B" CornerRadius="9" Padding="8,2" HorizontalAlignment="Left" Background="#D4EDBC"><TextBlock x:Name="T" Text="{Binding State}" Foreground="#11734B"/></Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="Assigned">
+                                        <Setter TargetName="B" Property="Background" Value="#FFE5A0"/><Setter TargetName="T" Property="Foreground" Value="#473821"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Sent">
+                                        <Setter TargetName="B" Property="Background" Value="#BFE1F6"/><Setter TargetName="T" Property="Foreground" Value="#0A53A8"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Contact" Width="220" Binding="{Binding Contact}"/>
+                    <DataGridTextColumn Header="Assigned" Width="110" Binding="{Binding Key.AssignedAt, StringFormat=yyyy-MM-dd}"/>
+                    <DataGridTextColumn Header="Sent" Width="110" Binding="{Binding Key.SentAt, StringFormat=yyyy-MM-dd}"/>
+                    <DataGridTextColumn Header="Imported" Width="110" Binding="{Binding Key.ImportedAt, StringFormat=yyyy-MM-dd}"/>
+                    <DataGridTextColumn Header="From file" Width="200" Binding="{Binding Key.Batch}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}"/>
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -38,7 +38,7 @@ public class FindTests
     static readonly Game Plinko = new() { Name = "Desktop Plinko", Genres = "Idler", SimilarGames = "Chillquarium\nDesktop Defender" };
     static readonly Country Japan = Country.All.First(c => c.Code == "JP");
 
-    static (HttpStatusCode, string) YouTube(HttpRequestMessage r)
+    internal static (HttpStatusCode, string) YouTube(HttpRequestMessage r)
     {
         Assert.Equal("yt-key", r.Headers.GetValues("X-Goog-Api-Key").Single());
         var url = r.RequestUri!.ToString();
@@ -153,6 +153,25 @@ public class FindTests
         Assert.True(Finder.MustClearStats(c, Now.AddDays(31)));
         c.StatsUpdated = null; // typed in by hand
         Assert.False(Finder.MustClearStats(c, Now.AddDays(31)));
+    }
+
+    [Fact]
+    public void Adding_candidates_creates_new_contacts_and_only_fills_blanks_of_known_ones()
+    {
+        using var s = new Scratch();
+        var known = s.Add("Idle Cub", "", "https://youtube.com/@idlecub");
+        (known.Notes, known.SimilarCovered, known.Audience) = ("Mine", "Chillquarium - https://a.com", Rating.Low);
+        s.Db.Save(known);
+        Candidate Make(string name, string link) => new()
+        {
+            Coverability = Rating.High,
+            Contact = new() { Name = name, PrimaryMedia = link, Email = "a@b.com", Notes = "AI", Audience = Rating.High, Followers = 10, StatsUpdated = Now, SimilarCovered = "Chillquarium - https://b.com\nPeglin - https://c.com" },
+        };
+        Assert.Equal((1, 1), CandidateSaver.Save(s.Db, s.Game.Id, [Make("IDLE CUB", "https://www.youtube.com/@IdleCub"), Make("New", "https://youtube.com/@new")]));
+        var all = s.Db.Contacts();
+        Assert.Equal(2, all.Count);
+        Assert.Equal(("Idle Cub", "a@b.com", "Mine", Rating.Low, 10, "Chillquarium - https://a.com\nPeglin - https://c.com"), (all[0].Name, all[0].Email, all[0].Notes, all[0].Audience, all[0].Followers, all[0].SimilarCovered));
+        Assert.All(s.Db.OutreachFor(s.Game.Id).Values, o => Assert.Equal(Rating.High, o.Coverability));
     }
 
     [Fact]
