@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+artifacts/
+dist/
+
+# Never commit real data or Steam keys.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.csv
+*.txt

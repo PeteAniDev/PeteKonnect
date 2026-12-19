@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PeteKonnect.Core/PeteKonnect.Core.csproj" />
+    <Project Path="src/PeteKonnect/PeteKonnect.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PeteKonnect.Tests/PeteKonnect.Tests.csproj" />
+  </Folder>
+</Solution>
