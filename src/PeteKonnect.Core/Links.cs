@@ -22,12 +22,19 @@ public static partial class Links
         foreach (var prefix in new[] { "www.", "m." })
             if (host.StartsWith(prefix, StringComparison.Ordinal)) host = host[prefix.Length..];
         var path = Uri.UnescapeDataString(uri.AbsolutePath).TrimEnd('/');
+        if (YouTubeVideoId(uri) is string video) return "youtube.com/watch?v=" + video;
         if (host == "youtube.com") path = YouTubeTab().Replace(path, "");
         // YouTube channel IDs are case-sensitive; handles, Twitch names and sites are not.
         // So are Bilibili's video IDs.
         if (!path.StartsWith("/channel/", StringComparison.OrdinalIgnoreCase) && !(IsBilibili(host) && path.StartsWith("/video/", StringComparison.OrdinalIgnoreCase))) path = path.ToLowerInvariant();
         return host + path;
     }
+
+    /// <summary>The ID in a YouTube video link (watch, youtu.be, shorts or live), or null.</summary>
+    public static string? YouTubeVideoId(Uri uri) => YouTubeVideo().Match(uri.AbsoluteUri) is { Success: true } m ? m.Groups[1].Value : null;
+
+    [GeneratedRegex(@"^https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/)|youtu\.be/)([0-9A-Za-z_-]{11})(?![0-9A-Za-z_-])")]
+    private static partial Regex YouTubeVideo();
 
     public static bool IsBilibili(string host) => host.Equals("bilibili.com", StringComparison.OrdinalIgnoreCase)
         || host.EndsWith(".bilibili.com", StringComparison.OrdinalIgnoreCase) || host.Equals("b23.tv", StringComparison.OrdinalIgnoreCase);

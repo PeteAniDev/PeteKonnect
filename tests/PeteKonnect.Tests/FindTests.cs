@@ -68,7 +68,7 @@ public class FindTests
     {
         var web = new FakeWeb(YouTube);
         var ai = new FakeAi("""{"channels":[{"id":0,"coverability":"High","note":"Covers idle games"},{"id":7,"coverability":"Low","note":"bogus id"}]}""");
-        var request = new FindRequest { Game = Plinko, Country = Japan, YouTube = true };
+        var request = new FindRequest { Game = Plinko, Country = Japan, UseApis = true, YouTube = true };
         Assert.Equal(2, Finder.YouTubeSearches(request));
         var result = await Make(web, ai).FindAsync(request, null, Now, default);
 
@@ -98,7 +98,7 @@ public class FindTests
              "covered":[{"game":"Chillquarium","url":"https://{{name}}.example.com/1"}],"audience":"Medium","coverability":"High","note":"Japanese press"}
             """;
         var ai = new FakeAi($$"""{"outlets":[{{Outlet("good", "pr@good.example.com")}},{{Outlet("bad", "made-up@bad.example.com")}}]}""");
-        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = Japan, YouTube = true, Press = true }, null, Now, default);
+        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = Japan, UseApis = true, YouTube = true, Press = true }, null, Now, default);
 
         Assert.Contains("limit is used up", Assert.Single(result.Problems));
         var good = result.Candidates.Single(c => c.Contact.Name == "good");
@@ -124,7 +124,7 @@ public class FindTests
             if (url.Contains("/followers?")) return (HttpStatusCode.OK, """{"total":30000,"data":[]}""");
             return (HttpStatusCode.OK, """{"data":[{"id":"5","login":"streamer","display_name":"Streamer","description":"hi"}]}""");
         });
-        var result = await Make(web, new FakeAi("""{"channels":[]}""")).FindAsync(new FindRequest { Game = Plinko, Country = Japan, Twitch = true }, null, Now, default);
+        var result = await Make(web, new FakeAi("""{"channels":[]}""")).FindAsync(new FindRequest { Game = Plinko, Country = Japan, UseApis = true, Twitch = true }, null, Now, default);
         var c = Assert.Single(result.Candidates).Contact;
         Assert.Equal(("https://www.twitch.tv/streamer", "", "Japanese", 30000, 200, Rating.Medium), (c.PrimaryMedia, c.Country, c.Language, c.Followers, c.AverageViews, c.Audience));
         Assert.Contains(web.Requests, u => u.Contains("game_id=99") && u.Contains("language=ja"));
@@ -134,7 +134,7 @@ public class FindTests
     public async Task Audience_filter_and_missing_accounts()
     {
         var finder = new Finder(new(new(new FakeWeb(YouTube)), "yt-key"), null, new FakeAi(), new(new FakeWeb(YouTube)), new());
-        var result = await finder.FindAsync(new FindRequest { Game = Plinko, Country = Japan, YouTube = true, Twitch = true, Audience = [Rating.Low] }, null, Now, default);
+        var result = await finder.FindAsync(new FindRequest { Game = Plinko, Country = Japan, UseApis = true, YouTube = true, Twitch = true, Audience = [Rating.Low] }, null, Now, default);
         Assert.Empty(result.Candidates);
         Assert.Equal("Twitch: add your app ID and secret in Settings first.", Assert.Single(result.Problems));
     }
@@ -181,7 +181,7 @@ public class FindTests
     public async Task Bilibili_uses_search_results_only_and_needs_a_real_video()
     {
         static string Creator(string name, string space, string url, string game, bool named) => $$$"""
-            {"name":"{{{name}}}","space_url":"{{{space}}}","videos":[{"url":"{{{url}}}","title":"实况","game":"{{{game}}}","views":"约9.7万","names_creator":{{{(named ? "true" : "false")}}} }],"audience":"Medium","coverability":"High","note":"Covers idle games"}
+            {"name":"{{{name}}}","channel_url":"{{{space}}}","followers":"","country":"","language":"","videos":[{"url":"{{{url}}}","title":"实况","game":"{{{game}}}","views":"约9.7万","names_creator":{{{(named ? "true" : "false")}}} }],"audience":"Medium","coverability":"High","note":"Covers idle games"}
             """;
         var ai = new FakeAi($$"""
             {"creators":[{{Creator("谜之声", "https://space.bilibili.com/123?x=1", "https://www.bilibili.com/video/BV1xL411c78F/?p=1", "Chillquarium", true)}},{{Creator("咚咚", "https://evil.example.com/1", "https://m.bilibili.com/video/BV1FFwReJEfn", "chillquarium", false)}},
@@ -189,11 +189,12 @@ public class FindTests
             """);
         var web = new FakeWeb(_ => throw new Exception("nothing may be opened"));
         var china = Country.All.First(c => c.Code == "CN");
-        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = china, Bilibili = true, KnownBilibili = ["老蒜"] }, null, Now, default);
+        var result = await Make(web, ai).FindAsync(new FindRequest { Game = Plinko, Country = china, Bilibili = true, Known = new() { [ContactType.Bilibili] = ["老蒜"], [ContactType.Press] = ["secret"] } }, null, Now, default);
         Assert.Empty(result.Problems);
         Assert.Empty(web.Requests);
         Assert.Equal([AiWeb.Search], ai.Webs);
         Assert.Contains("老蒜", ai.Prompts[0]);
+        Assert.DoesNotContain("secret", ai.Prompts[0]);
         Assert.Equal(["谜之声", "咚咚"], result.Candidates.Select(c => c.Contact.Name));
         var (a, b) = (result.Candidates[0], result.Candidates[1]);
         Assert.Equal(("https://space.bilibili.com/123", ContactType.Bilibili, "Chinese", "", true), (a.Contact.PrimaryMedia, a.Contact.Type, a.Contact.Language, a.Contact.Country, a.Contact.AudienceEstimated));
@@ -210,6 +211,72 @@ public class FindTests
         Assert.Equal(ContactType.Bilibili, Links.TypeOf("space.bilibili.com/123"));
         Assert.Equal(ContactType.Other, Links.TypeOf("https://notbilibili.com/123"));
         Assert.NotEqual(Links.Normalize("https://www.bilibili.com/video/BV1xL411c78F"), Links.Normalize("https://www.bilibili.com/video/bv1xl411c78f"));
+    }
+
+    [Fact]
+    public async Task YouTube_and_Twitch_can_be_searched_without_accounts()
+    {
+        static string Creator(string name, string channel, string url, string country = "", string game = "Chillquarium") => $$$"""
+            {"name":"{{{name}}}","channel_url":"{{{channel}}}","videos":[{"url":"{{{url}}}","title":"x","game":"{{{game}}}","views":"","names_creator":true}],"followers":"61K","country":"{{{country}}}","language":"Japanese","audience":"Medium","coverability":"High","note":"n"}
+            """;
+        var youTube = $$"""
+            {"creators":[{{Creator("Channel", "https://www.youtube.com/@IdleCub/videos", "https://youtu.be/dQw4w9WgXcQ?t=1", "Japan")}},{{Creator("Video only", "", "https://www.youtube.com/watch?app=desktop&v=aaaaaaaaaaa")}},
+             {{Creator("Other video", "", "https://www.youtube.com/shorts/bbbbbbbbbbb")}},{{Creator("Article", "https://www.youtube.com/channel/UC1234567890123456789012", "https://blog.example.com/list")}},
+             {{Creator("From the US", "https://www.youtube.com/@us", "https://youtu.be/ccccccccccc", "United States")}},{{Creator("No address", "", "https://blog.example.com/list")}},
+             {{Creator("Fake", "https://youtube.com.evil.com/@x", "https://evil.com/watch?v=ddddddddddd")}},{{Creator("Wrong game", "https://www.youtube.com/@w", "https://youtu.be/eeeeeeeeeee", "", "Minecraft")}}]}
+            """;
+        var twitch = $$"""{"creators":[{{Creator("Streamer", "https://www.twitch.tv/Streamer_1", "https://twitchtracker.com/streamer_1/games")}},{{Creator("Directory", "https://www.twitch.tv/directory/category/chillquarium", "https://twitchtracker.com/x")}}]}""";
+        var ai = new FakeAi(youTube, twitch);
+        var web = new FakeWeb(_ => throw new Exception("nothing may be opened"));
+        var request = new FindRequest { Game = Plinko, Country = Japan, YouTube = true, Twitch = true };
+        Assert.Equal(0, Finder.YouTubeSearches(request));
+        var result = await new Finder(null, null, ai, new(web), new()).FindAsync(request, null, Now, default);
+        Assert.Empty(result.Problems);
+        Assert.Empty(web.Requests);
+        Assert.Equal([AiWeb.Search, AiWeb.Search], ai.Webs);
+        Assert.Equal(["Channel", "Video only", "Other video", "Article", "Streamer"], result.Candidates.Select(c => c.Contact.Name));
+        Assert.Equal(["https://www.youtube.com/@IdleCub", "https://www.youtube.com/watch?v=aaaaaaaaaaa", "https://www.youtube.com/watch?v=bbbbbbbbbbb", "https://www.youtube.com/channel/UC1234567890123456789012", "https://www.twitch.tv/streamer_1"],
+            result.Candidates.Select(c => c.Contact.PrimaryMedia));
+        var first = result.Candidates[0].Contact;
+        Assert.Equal(("Japan", "Japanese", true, "Chillquarium - https://www.youtube.com/watch?v=dQw4w9WgXcQ"), (first.Country, first.Language, first.AudienceEstimated, first.SimilarCovered));
+        Assert.Null(first.Followers); // shown by a search, not read from YouTube
+        Assert.Null(first.StatsUpdated);
+        Assert.Contains("61K", result.Candidates[0].Check);
+
+        // Two creators known by a video each are not the same person.
+        using var s = new Scratch();
+        Assert.Equal((5, 0), CandidateSaver.Save(s.Db, s.Game.Id, result.Candidates));
+    }
+
+    [Fact]
+    public async Task A_creator_found_for_several_games_is_one_entry()
+    {
+        static string Answer(string game, string channel, string id, string cover) => $$$"""
+            {"creators":[{"name":"Same","channel_url":"{{{channel}}}","videos":[{"url":"https://youtu.be/{{{id}}}","title":"","game":"{{{game}}}","views":"","names_creator":true}],"followers":"","country":"","language":"Japanese","audience":"Unknown","coverability":"{{{cover}}}","note":"{{{cover}}}"}]}
+            """;
+        var ai = new FakeAi(Answer("Aaaa", "", "aaaaaaaaaaa", "Low"), Answer("Cccc", "https://www.youtube.com/@same", "ccccccccccc", "High"));
+        var game = new Game { Name = "X", SimilarGames = "Aaaa\nBbbb\nCccc" };
+        var c = Assert.Single((await Make(new FakeWeb(_ => default), ai).FindAsync(new FindRequest { Game = game, YouTube = true, Country = Japan }, null, Now, default)).Candidates);
+        Assert.Equal(2, ai.Prompts.Count);
+        Assert.Equal(("https://www.youtube.com/@same", Rating.High, "High", "Aaaa - https://www.youtube.com/watch?v=aaaaaaaaaaa\nCccc - https://www.youtube.com/watch?v=ccccccccccc"), (c.Contact.PrimaryMedia, c.Coverability, c.Contact.Notes, c.Contact.SimilarCovered));
+    }
+
+    [Theory]
+    [InlineData("Japan", "English", true)]
+    [InlineData("", "Japanese", true)]
+    [InlineData("", "Japanese, English", true)]
+    [InlineData("", "", true)]
+    [InlineData("", "English", false)]
+    [InlineData("United States", "Japanese", false)]
+    public void A_country_search_goes_by_country_then_language(string country, string language, bool fits) => Assert.Equal(fits, Finder.FitsCountry(new() { Country = country, Language = language }, Japan));
+
+    [Fact]
+    public async Task A_failed_web_search_does_not_stop_the_others()
+    {
+        var ai = new FakeAi("""{"creators":[]}""", """{"creators":[{"name":"S","channel_url":"https://twitch.tv/sss","videos":[{"url":"https://a.com","title":"","game":"Chillquarium","views":"","names_creator":true}],"followers":"","country":"","language":"","audience":"Unknown","coverability":"Low","note":""}]}""");
+        var result = await Make(new FakeWeb(_ => default), ai).FindAsync(new FindRequest { Game = Plinko, YouTube = true, Twitch = true }, null, Now, default);
+        Assert.Equal("S", Assert.Single(result.Candidates).Contact.Name);
+        Assert.StartsWith("YouTube: the web search showed no creator", Assert.Single(result.Problems));
     }
 
     [Fact]

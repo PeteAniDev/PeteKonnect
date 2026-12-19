@@ -15,11 +15,16 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="Criteria" Margin="14,4,14,0">
                         <TextBlock Text="Where" Style="{StaticResource SectionHeader}"/>
-                        <CheckBox x:Name="YouTubeCheck" Content="YouTube" Margin="0,3" Click="Criteria_Changed"/>
-                        <CheckBox x:Name="TwitchCheck" Content="Twitch" Margin="0,3" Click="Criteria_Changed"/>
-                        <CheckBox x:Name="BilibiliCheck" Content="Bilibili (AI web search, takes a few minutes)" Margin="0,3" Click="Criteria_Changed"
-                                  ToolTip="Bilibili doesn't let apps search it. The AI looks for its creators through web search, so there are no follower counts or email addresses."/>
-                        <CheckBox x:Name="PressCheck" Content="Press (AI web search, takes a few minutes)" Margin="0,3" IsChecked="True" Click="Criteria_Changed"/>
+                        <CheckBox x:Name="YouTubeCheck" Content="YouTube" Margin="0,3" IsChecked="True" Click="Criteria_Changed"/>
+                        <CheckBox x:Name="TwitchCheck" Content="Twitch" Margin="0,3" IsChecked="True" Click="Criteria_Changed"/>
+                        <CheckBox x:Name="BilibiliCheck" Content="Bilibili" Margin="0,3" Click="Criteria_Changed"
+                                  ToolTip="A Chinese site, so it is only for Chinese-speaking countries. Always uses AI web search"/>
+                        <CheckBox x:Name="PressCheck" Content="Press" Margin="0,3" IsChecked="True" Click="Criteria_Changed"/>
+                        <DockPanel Margin="0,10,0,0">
+                            <ToggleButton x:Name="ApiToggle" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}" VerticalAlignment="Center" Margin="10,0,0,0" Click="Api_Click"/>
+                            <TextBlock Text="Use my YouTube and Twitch accounts" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock x:Name="ApiHint" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
                         <TextBlock Text="Country" Style="{StaticResource SectionHeader}"/>
                         <ComboBox x:Name="CountryBox" SelectionChanged="Country_Changed"/>
                         <TextBlock x:Name="CountryHint" Style="{StaticResource Hint}" Margin="0,5,0,0"/>

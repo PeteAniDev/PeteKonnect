@@ -39,11 +39,11 @@ public partial class FindView : UserControl
     {
         _app = app;
         InitializeComponent();
-        YouTubeCheck.IsChecked = _app.Settings.YouTubeApiKey.Length > 0;
-        TwitchCheck.IsChecked = _app.Settings.TwitchClientSecret.Length > 0;
+        ApiToggle.IsChecked = _app.Settings.UseApis;
+        ShowApiHint();
         _app.Reloaded += LoadGame;
         _app.LanguagesChanged += LoadCountries;
-        IsVisibleChanged += (_, _) => { if (IsVisible) UpdateQuota(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) { UpdateQuota(); ShowApiHint(); } };
         LoadGame();
     }
 
@@ -99,11 +99,10 @@ public partial class FindView : UserControl
         return new FindRequest
         {
             Game = _app.Game!, Country = SelectedCountry, Genres = SelectedGenres, Audience = audience, YouTube = YouTubeCheck.IsChecked == true, Twitch = TwitchCheck.IsChecked == true,
-            Bilibili = BilibiliCheck.IsChecked == true && BilibiliCheck.IsEnabled, Press = PressCheck.IsChecked == true, KnownPress = Known(ContactType.Press), KnownBilibili = Known(ContactType.Bilibili),
+            Bilibili = BilibiliCheck.IsChecked == true && BilibiliCheck.IsEnabled, Press = PressCheck.IsChecked == true, UseApis = ApiToggle.IsChecked == true,
+            Known = _app.Rows.Where(r => r.Name.Length > 0).GroupBy(r => r.Contact.Type).ToDictionary(g => g.Key, g => g.Select(r => r.Name).ToList()),
         };
     }
-
-    List<string> Known(ContactType type) => _app.Rows.Where(r => r.Contact.Type == type && r.Name.Length > 0).Select(r => r.Name).ToList();
 
     void UpdateQuota()
     {
@@ -115,13 +114,31 @@ public partial class FindView : UserControl
 
     void Criteria_Changed(object sender, RoutedEventArgs e) => UpdateQuota();
 
+    void Api_Click(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.UseApis = ApiToggle.IsChecked == true;
+        _app.SaveSettings();
+        ShowApiHint();
+        ShowCountryHint();
+        UpdateQuota();
+    }
+
+    void ShowApiHint()
+    {
+        var s = _app.Settings;
+        var missing = string.Join(" and ", new[] { s.YouTubeApiKey.Length == 0 ? "YouTube" : "", s.TwitchClientId.Length == 0 || s.TwitchClientSecret.Length == 0 ? "Twitch" : "" }.Where(x => x.Length > 0));
+        ApiHint.Text = ApiToggle.IsChecked != true ? "Off: AI web search finds everyone. No accounts needed, but numbers aren't confirmed. Takes a few minutes."
+            : "On: real follower and view counts for YouTube and Twitch." + (missing.Length > 0 ? $" Still needed in Settings: {missing}." : "");
+    }
+
     void Country_Changed(object sender, SelectionChangedEventArgs e) => ShowCountryHint();
 
     void ShowCountryHint()
     {
         var country = SelectedCountry;
         BilibiliCheck.IsEnabled = country is null || country.LanguageCode == "zh"; // a Chinese site
-        CountryHint.Text = country is not null
+        CountryHint.Text = country is not null && ApiToggle.IsChecked != true ? $"Looks for creators from {country.Name} or who speak {country.Language}. Unknown means the search didn't show a country."
+            : country is not null
             ? $"YouTube channels that don't say their country are kept and shown as Unknown. Twitch has no country, so it goes by language ({country.Language})."
             : _countries.Count > 0 ? "Lists the countries whose language is on your Steam page."
             : _app.Game?.SteamAppId is null ? "To list countries, add the game's Steam link under Edit this game." : "Countries appear once the languages on your Steam page could be read.";

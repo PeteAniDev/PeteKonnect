@@ -83,7 +83,7 @@ public sealed class YouTubeClient(HttpClient http, string apiKey)
             "channel" when parts.Length > 1 => "id=" + Uri.EscapeDataString(parts[1]),
             "user" when parts.Length > 1 => "forUsername=" + Uri.EscapeDataString(parts[1]),
             "c" when parts.Length > 1 => "forHandle=" + Uri.EscapeDataString(parts[1]),
-            ['@', ..] or { Length: > 0 } when parts.Length == 1 && parts[0] is not ("watch" or "playlist" or "results") => "forHandle=" + Uri.EscapeDataString(parts[0]),
+            ['@', ..] or { Length: > 0 } when parts.Length == 1 && !parts[0].StartsWith("watch", StringComparison.Ordinal) && parts[0] is not ("playlist" or "results") => "forHandle=" + Uri.EscapeDataString(parts[0]),
             _ => null,
         };
         return query is null ? null : Read(await GetAsync("channels", ChannelParts + "&" + query, ct)).FirstOrDefault();

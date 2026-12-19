@@ -229,6 +229,9 @@ public class DataTests
         Assert.Equal("youtube.com/@idlecub", Links.Normalize("https://www.YouTube.com/@IdleCub/videos?x=1"));
         Assert.NotEqual(Links.Normalize("https://youtube.com/channel/UCa"), Links.Normalize("https://youtube.com/channel/UCA"));
         Assert.Equal("", Links.Normalize("javascript:alert(1)"));
+        Assert.Equal(Links.Normalize("https://youtu.be/dQw4w9WgXcQ"), Links.Normalize("https://www.youtube.com/watch?t=5&v=dQw4w9WgXcQ&x=1"));
+        Assert.NotEqual(Links.Normalize("https://www.youtube.com/watch?v=aaaaaaaaaaa"), Links.Normalize("https://www.youtube.com/watch?v=bbbbbbbbbbb"));
+        Assert.Equal(ContactType.YouTube, Links.TypeOf("https://youtu.be/dQw4w9WgXcQ"));
         Assert.Null(Links.ToWebUri("file:///c:/windows/notepad.exe"));
         Assert.Null(Links.ToWebUri("ftp://a.com"));
     }

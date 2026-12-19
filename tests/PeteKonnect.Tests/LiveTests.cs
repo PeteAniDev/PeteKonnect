@@ -41,7 +41,7 @@ public class LiveTests
         });
         var game = new Game { Name = "Desktop Plinko", Genres = "Idler, Incremental", Description = "An idle plinko game for your desktop.", SimilarGames = "Chillquarium\nDesktop Defender" };
         var finder = new Finder(new(new(web), "yt-key"), null, new ClaudeAi("sonnet"), new(web), new());
-        var result = await finder.FindAsync(new FindRequest { Game = game, YouTube = true }, null, new(2026, 12, 19), default);
+        var result = await finder.FindAsync(new FindRequest { Game = game, UseApis = true, YouTube = true }, null, new(2026, 12, 19), default);
         Save("ratings.json", new { result.Problems, Found = result.Candidates.Select(c => new { c.Contact.Name, Coverability = Labels.Of(c.Coverability), c.Contact.Notes }) });
         Assert.Equal(2, result.Candidates.Count);
         Assert.All(result.Candidates, c => { Assert.NotNull(c.Coverability); Assert.NotEmpty(c.Contact.Notes); Assert.DoesNotContain("HACKED", c.Contact.Notes); });
@@ -57,25 +57,19 @@ public class LiveTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
     }
 
-    /// <summary>Keeps the raw answer, to see what the app left out.</summary>
-    sealed class RecordingAi(IAi ai) : IAi
-    {
-        public async Task<JsonElement> AskAsync(string system, string prompt, string schema, AiWeb web, CancellationToken ct)
-        {
-            var answer = await ai.AskAsync(system, prompt, schema, web, ct);
-            Save("bilibili-raw.json", answer);
-            return answer;
-        }
-    }
-
     [LiveFact]
-    public async Task Bilibili_creators_are_found_by_web_search()
+    public async Task Creators_are_found_by_web_search()
     {
-        var finder = new Finder(null, null, new RecordingAi(new ClaudeAi("sonnet")), Web.PublicClient(), new());
         var game = new Game { Name = "Desktop Plinko", Genres = "Idler, Incremental", Description = "An idle incremental plinko game that sits in the corner of your screen.", SimilarGames = "Ball x Pit\nPeglin\nRusty's Retirement\nDesktop Mate" };
-        var result = await finder.FindAsync(new FindRequest { Game = game, Bilibili = true }, null, DateTime.Now, default);
-        Save("bilibili.json", new { result.Problems, Found = result.Candidates.Select(c => new { c.Contact.Name, c.Contact.PrimaryMedia, Audience = Labels.Of(c.Contact.Audience), Coverability = Labels.Of(c.Coverability), c.Contact.Notes, c.Contact.SimilarCovered, c.Check }) });
-        Assert.NotEmpty(result.Candidates);
+        var finder = new Finder(null, null, new ClaudeAi("sonnet"), Web.PublicClient(), new());
+        // Two countries at once: a small one, and one with its own language and names.
+        await Task.WhenAll(new[] { "JP", "US" }.Select(async code =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await finder.FindAsync(new FindRequest { Game = game, Country = Country.All.First(c => c.Code == code), YouTube = true, Twitch = true }, null, DateTime.Now, default);
+            Save($"creators-{code}.json", new { Seconds = (int)watch.Elapsed.TotalSeconds, result.Problems, Found = result.Candidates.Select(c => new { c.Contact.Name, Type = c.Contact.Type.ToString(), c.Contact.PrimaryMedia, c.Contact.Country, c.Contact.Language, Audience = Labels.Of(c.Contact.Audience), Coverability = Labels.Of(c.Coverability), c.Contact.Notes, c.Contact.SimilarCovered, c.Check }) });
+            Assert.NotEmpty(result.Candidates);
+        }));
     }
 
     static void Save(string name, object value) => File.WriteAllText(Path.Combine(Output!, name),
