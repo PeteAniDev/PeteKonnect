@@ -211,6 +211,23 @@ public class FindTests
         Assert.Equal(("https://www.youtube.com/@same", Rating.High, "High", "Aaaa - https://www.youtube.com/watch?v=aaaaaaaaaaa\nCccc - https://www.youtube.com/watch?v=ccccccccccc"), (c.Contact.PrimaryMedia, c.Coverability, c.Contact.Notes, c.Contact.SimilarCovered));
     }
 
+    [Fact]
+    public async Task Additional_instructions_reach_every_web_search()
+    {
+        async Task<List<string>> Prompts(string instructions)
+        {
+            var ai = new FakeAi("""{"creators":[]}""", """{"creators":[]}""", """{"creators":[]}""", """{"outlets":[]}""");
+            var game = new Game { Name = "X", SimilarGames = "Chillquarium", SearchInstructions = instructions };
+            var all = new FindRequest { Game = game, YouTube = true, Twitch = true, Bilibili = true, Press = true };
+            await Make(new FakeWeb(_ => default), ai).FindAsync(all, null, Now, default);
+            return ai.Prompts;
+        }
+        var with = await Prompts(" Skip VTubers {name}\nOnly active ones ");
+        Assert.Equal(4, with.Count);
+        Assert.All(with, p => Assert.EndsWith("never guessing:\nSkip VTubers {name}\nOnly active ones", p.ReplaceLineEndings("\n")));
+        Assert.All(await Prompts(" \n"), p => Assert.DoesNotContain("The developer added", p));
+    }
+
     [Theory]
     [InlineData("Japan", "English", true)]
     [InlineData("", "Japanese", true)]

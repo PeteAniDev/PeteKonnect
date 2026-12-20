@@ -71,6 +71,7 @@ public partial class FindView : UserControl
         }
         LoadCountries();
         if (!SimilarBox.IsKeyboardFocused) SimilarBox.Text = game?.SimilarGames ?? "";
+        if (!InstructionsBox.IsKeyboardFocused) InstructionsBox.Text = game?.SearchInstructions ?? "";
         var ticked = SelectedGenres;
         GenrePanel.Children.Clear();
         foreach (var genre in (game?.Genres ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct())
@@ -120,6 +121,17 @@ public partial class FindView : UserControl
         _app.Db.Save(game);
     }
 
+    void Instructions_TextChanged(object sender, TextChangedEventArgs e) { if (InstructionsBox.IsKeyboardFocused) StoreInstructions(); }
+    void Instructions_LostFocus(object sender, RoutedEventArgs e) => StoreInstructions();
+
+    void StoreInstructions()
+    {
+        var text = InstructionsBox.Text.ReplaceLineEndings("\n").Trim();
+        if (_app.Game is not Game game || game.SearchInstructions == text) return;
+        game.SearchInstructions = text;
+        _app.Db.Save(game);
+    }
+
     void SetRunning(CancellationTokenSource? running, string text)
     {
         _running = running;
@@ -162,6 +174,7 @@ public partial class FindView : UserControl
     async Task FindAsync()
     {
         StoreSimilar();
+        StoreInstructions();
         var request = MakeRequest();
         if (!request.YouTube && !request.Twitch && !request.Bilibili && !request.Press) { ShowResults([], "Tick YouTube, Twitch, Bilibili or Press first."); return; }
         if (HighCheck.IsChecked != true && MediumCheck.IsChecked != true && LowCheck.IsChecked != true) { ShowResults([], "Tick at least one audience size."); return; }

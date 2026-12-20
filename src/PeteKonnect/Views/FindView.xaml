@@ -32,10 +32,13 @@
                             <Button x:Name="SuggestButton" DockPanel.Dock="Right" Content="Suggest with AI" Style="{StaticResource LinkButton}" Click="Suggest_Click"/>
                             <TextBlock Text="Similar games" Style="{StaticResource SectionHeader}" Margin="0"/>
                         </DockPanel>
-                        <TextBox x:Name="SimilarBox" Style="{StaticResource Multiline}" Height="170" LostFocus="Similar_LostFocus" TextChanged="Similar_TextChanged"/>
+                        <TextBox x:Name="SimilarBox" Style="{StaticResource Multiline}" Height="104" LostFocus="Similar_LostFocus" TextChanged="Similar_TextChanged"/>
                         <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,0" Text="One per line, the first 10 are used. Add another spelling after a bar: Bongo Cat | ボンゴキャット"/>
                         <TextBlock Text="Genres to search too (up to 3)" Style="{StaticResource SectionHeader}"/>
                         <WrapPanel x:Name="GenrePanel"/>
+                        <TextBlock Text="Additional instructions (optional)" Style="{StaticResource SectionHeader}"/>
+                        <TextBox x:Name="InstructionsBox" Style="{StaticResource Multiline}" Height="84" MaxLength="2000" LostFocus="Instructions_LostFocus" TextChanged="Instructions_TextChanged"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="The AI follows these in every search for this game. For example: Only creators active in the last 3 months. Skip VTubers."/>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>

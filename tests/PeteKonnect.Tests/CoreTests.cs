@@ -267,7 +267,7 @@ public class DataTests
         {
             old.Open();
             using var cmd = old.CreateCommand();
-            cmd.CommandText = "ALTER TABLE games DROP COLUMN languages; PRAGMA user_version = 1;";
+            cmd.CommandText = "ALTER TABLE games DROP COLUMN languages; ALTER TABLE games DROP COLUMN search_instructions; PRAGMA user_version = 1;";
             cmd.ExecuteNonQuery();
         }
         using (var db = new Database(s.Db.FilePath))
@@ -275,11 +275,11 @@ public class DataTests
             Assert.Single(db.Contacts());
             var game = db.Games().Single();
             Assert.Equal(("Desktop Plinko", ""), (game.Name, game.Languages));
-            game.Languages = "English, Japanese";
+            (game.Languages, game.SearchInstructions) = ("English, Japanese", "Skip VTubers\nOnly active ones");
             db.Save(game);
         }
         using var again = new Database(s.Db.FilePath);
-        Assert.Equal("English, Japanese", again.Games().Single().Languages);
+        Assert.Equal(("English, Japanese", "Skip VTubers\nOnly active ones"), (again.Games().Single().Languages, again.Games().Single().SearchInstructions));
     }
 
     [Fact]

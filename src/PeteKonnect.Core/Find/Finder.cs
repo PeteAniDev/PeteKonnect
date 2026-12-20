@@ -98,6 +98,15 @@ public sealed partial class Finder(YouTubeClient? youtube, TwitchClient? twitch,
 
     static string About(Game g) => $"Game: {g.Name}\nGenres: {g.Genres}\nDescription: {g.Description}";
 
+    /// <summary>The user's own wishes for a web search, as the last part of its prompt. They choose who to look for; what counts as proof stays the same.</summary>
+    static string Wishes(Game g) => g.SearchInstructions.Trim() is not { Length: > 0 } text ? "" : $"""
+
+
+        The developer added these instructions for this search. Follow them when choosing where to look and who to include, even where they differ from the preferences above.
+        They don't change what each field means or the rules about reporting only what you saw and never guessing:
+        {text}
+        """;
+
     /// <summary>Similar games, one per line, ready for the editable list.</summary>
     public async Task<string> SuggestGamesAsync(Game game, Country? country, CancellationToken ct)
     {
@@ -145,7 +154,7 @@ public sealed partial class Finder(YouTubeClient? youtube, TwitchClient? twitch,
             - covered: articles you found there about the similar games, with the game's name and the article's address. An empty list is fine.
             - audience: your estimate of its readership next to other game press.
             - {CoverabilityMeaning}
-            - note: {NoteStyle}
+            - note: {NoteStyle}{Wishes(r.Game)}
             """, """
             {"type":"object","properties":{"outlets":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string"},"email":{"type":"string"},"email_page":{"type":"string"},"contact_page":{"type":"string"},"country":{"type":"string"},"language":{"type":"string"},"covered":{"type":"array","items":{"type":"object","properties":{"game":{"type":"string"},"url":{"type":"string"}},"required":["game","url"]}},"audience":{"enum":["High","Medium","Low"]},"coverability":{"enum":["High","Medium","Low"]},"note":{"type":"string"}},"required":["name","url","email","email_page","contact_page","country","language","covered","audience","coverability","note"]}}},"required":["outlets"]}
             """, AiWeb.SearchAndRead, ct);
@@ -270,7 +279,7 @@ public sealed partial class Finder(YouTubeClient? youtube, TwitchClient? twitch,
             - country and language, in English: only if a result shows them{(bilibili ? "" : " or the titles make the language clear")}, otherwise empty.
             - audience: your estimate from the followers and views shown, next to other game creators, or Unknown when none are shown.
             - {CoverabilityMeaning}
-            - note: {NoteStyle}
+            - note: {NoteStyle}{Wishes(r.Game)}
             """, """
             {"type":"object","properties":{"creators":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"channel_url":{"type":"string"},"videos":{"type":"array","items":{"type":"object","properties":{"url":{"type":"string"},"title":{"type":"string"},"game":{"type":"string"},"views":{"type":"string"},"names_creator":{"type":"boolean"}},"required":["url","title","game","views","names_creator"]}},"followers":{"type":"string"},"country":{"type":"string"},"language":{"type":"string"},"audience":{"enum":["High","Medium","Low","Unknown"]},"coverability":{"enum":["High","Medium","Low"]},"note":{"type":"string"}},"required":["name","channel_url","videos","followers","country","language","audience","coverability","note"]}}},"required":["creators"]}
             """, AiWeb.Search, ct);

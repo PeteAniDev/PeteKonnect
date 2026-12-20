@@ -66,6 +66,8 @@ public sealed class Game
     public string SimilarGames { get; set; } = "";
     /// <summary>The languages listed on the Steam page, in Steam's words, comma separated. They decide which countries Find offers.</summary>
     public string Languages { get; set; } = "";
+    /// <summary>What the user wants the AI to also consider in its web searches, in their own words.</summary>
+    public string SearchInstructions { get; set; } = "";
 }
 
 /// <summary>A creator or press outlet. Shared by every game.</summary>
