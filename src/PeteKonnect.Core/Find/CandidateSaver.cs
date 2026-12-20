@@ -3,7 +3,7 @@ namespace PeteKonnect.Core.Find;
 public static class CandidateSaver
 {
     /// <summary>The contact a candidate already is, or null.</summary>
-    public static Contact? Known(IReadOnlyList<Contact> contacts, Candidate c) => ContactCsv.Find(contacts, c.Contact.PrimaryMedia, c.Contact.Name, c.Contact.Email);
+    public static Contact? Known(IReadOnlyList<Contact> contacts, Candidate c) => contacts.FirstOrDefault(k => k.Id == c.KnownId) ?? ContactCsv.Find(contacts, c.Contact.PrimaryMedia, c.Contact.Name, c.Contact.Email);
 
     /// <summary>Adds the candidates for a game. Someone already in the list only gets their blanks filled and newly found games added.</summary>
     public static (int Added, int Updated) Save(Database db, long gameId, IEnumerable<Candidate> candidates)

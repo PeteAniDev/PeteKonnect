@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using PeteKonnect.Core;
 using PeteKonnect.Core.Find;
 using PeteKonnect.Services;
@@ -178,22 +179,57 @@ public partial class FindView : UserControl
         var request = MakeRequest();
         if (!request.YouTube && !request.Twitch && !request.Bilibili && !request.Press) { ShowResults([], "Tick YouTube, Twitch, Bilibili or Press first."); return; }
         if (HighCheck.IsChecked != true && MediumCheck.IsChecked != true && LowCheck.IsChecked != true) { ShowResults([], "Tick at least one audience size."); return; }
+        await SearchAsync((finder, progress, ct) => finder.FindAsync(request, progress, DateTime.Now, ct), "Nobody found. Try other similar games, another country or more audience sizes.");
+    }
+
+    // ------------------------------------------------------------------ one person
+
+    void Person_TextChanged(object sender, TextChangedEventArgs e) => PersonButton.IsEnabled = PersonBox.Text.Trim().Length > 1;
+    async void Person_Click(object sender, RoutedEventArgs e) => await FindPersonAsync();
+    async void Person_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; await FindPersonAsync(); } }
+
+    async Task FindPersonAsync()
+    {
+        var who = PersonBox.Text.Trim();
+        if (_running is not null || who.Length < 2 || _app.Game is not Game game) return;
+        StoreSimilar();
+        var known = ContactCsv.Find(_app.Rows.Select(r => r.Contact).ToList(), who, who, "");
+        await SearchAsync((finder, progress, ct) => finder.FindPersonAsync(game, who, known, progress, DateTime.Now, ct),
+            $"The AI didn't find \"{who}\". Check the spelling, or paste a link to their channel or site.", found => PreparePerson(found, known));
+    }
+
+    /// <summary>Ties the best match to the contact the user typed, so adding it fills that contact instead of making a second one.</summary>
+    static void PreparePerson(List<Candidate> found, Contact? known)
+    {
+        if (known is not null && found.Count > 0 && found.All(c => CandidateSaver.Known([known], c) is null)) found[0].KnownId = known.Id;
+    }
+
+    /// <summary>Runs a search and shows what it found.</summary>
+    /// <param name="onePerson">Set when the results are people it could be, instead of people to add.</param>
+    async Task SearchAsync(Func<Finder, IProgress<string>, CancellationToken, Task<FindResult>> search, string nobody, Action<List<Candidate>>? onePerson = null)
+    {
         using var cts = new CancellationTokenSource();
-        long gameId = request.Game.Id;
+        var gameId = _app.Game?.Id;
         ShowResults([], null);
         SetRunning(cts, "Starting");
         try
         {
             var finder = _app.Finder;
             IProgress<string> progress = new Progress<string>(s => { if (_running == cts) WaitingText.Text = s; });
-            var result = await Task.Run(() => finder.FindAsync(request, progress, DateTime.Now, cts.Token));
+            var result = await Task.Run(() => search(finder, progress, cts.Token));
             SetRunning(null, "");
             if (_app.Game?.Id != gameId) return;
             var known = _app.Rows.Select(r => r.Contact).ToList();
-            ShowResults(result.Candidates.Select(c => new CandidateRow(c, CandidateSaver.Known(known, c) is not null)).ToList(), "Nobody found. Try other similar games, another country or more audience sizes.");
-            ProblemText.Text = string.Join("\n", result.Problems);
-            ProblemBox.Visibility = result.Problems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            onePerson?.Invoke(result.Candidates);
+            var rows = result.Candidates.Select(c => new CandidateRow(c, CandidateSaver.Known(known, c) is not null)).ToList();
+            if (onePerson is not null) for (int i = 0; i < rows.Count; i++) rows[i].IsTicked = i == 0;
+            ShowResults(rows, nobody);
+            var problems = result.Problems.ToList();
+            if (onePerson is not null && rows.Count > 1) problems.Insert(0, "Several people fit. The best match is ticked: check that it's the right one.");
+            ProblemText.Text = string.Join("\n", problems);
+            ProblemBox.Visibility = problems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
+        catch (FindException ex) { SetRunning(null, ex.Message); }
         catch (OperationCanceledException) { SetRunning(null, "Stopped."); }
         finally { if (_running == cts) SetRunning(null, ""); }
     }
@@ -227,6 +263,9 @@ public partial class FindView : UserControl
         _app.Reload();
         _app.Status = $"Added {AppState.Plural(added, "contact")}" + (updated > 0 ? $" and filled in {AppState.Plural(updated, "contact")} you already had." : ".");
     }
+
+    /// <summary>For automated checks: looks up one person and waits for it.</summary>
+    public Task RunPersonAsync(string who) { PersonBox.Text = who; return FindPersonAsync(); }
 
     /// <summary>For automated checks: runs a search with these places and waits for it.</summary>
     public Task RunAsync(string places, string? country)

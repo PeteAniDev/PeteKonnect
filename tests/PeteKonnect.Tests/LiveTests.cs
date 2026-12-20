@@ -55,6 +55,23 @@ public class LiveTests
         }));
     }
 
+    [LiveFact]
+    public async Task One_person_is_looked_up()
+    {
+        var game = new Game { Name = "Desktop Plinko", Genres = "Idler, Incremental", Description = "An idle incremental plinko game that sits in the corner of your screen.", SimilarGames = "Ball x Pit\nPeglin\nRusty's Retirement\nDesktop Mate" };
+        var finder = new Finder(null, null, new ClaudeAi("sonnet"), Web.PublicClient(), new());
+        var people = new[] { "Retromation", "https://www.twitch.tv/splattercatgaming", "https://www.automaton-media.com", "Zxqv Nobody Plays 88123" };
+        var found = await Task.WhenAll(people.Select(async who =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var r = await finder.FindPersonAsync(game, who, null, null, DateTime.Now, default);
+            return new { Who = who, Seconds = (int)watch.Elapsed.TotalSeconds, r.Problems, Found = r.Candidates.Select(c => new { c.Contact, c.Coverability, c.Check }).ToList() };
+        }));
+        Save("people.json", found);
+        Assert.All(found.Take(3), f => Assert.NotEmpty(f.Found));
+        Assert.Empty(found[3].Found);
+    }
+
     static void Save(string name, object value) => File.WriteAllText(Path.Combine(Output!, name),
         JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 }

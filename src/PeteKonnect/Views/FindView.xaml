@@ -13,11 +13,20 @@
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="Criteria" Margin="14,4,14,0">
-                        <TextBlock Text="Where" Style="{StaticResource SectionHeader}"/>
-                        <CheckBox x:Name="YouTubeCheck" Content="YouTube" Margin="0,3" IsChecked="True"/>
-                        <CheckBox x:Name="TwitchCheck" Content="Twitch" Margin="0,3" IsChecked="True"/>
-                        <CheckBox x:Name="BilibiliCheck" Content="Bilibili" Margin="0,3" ToolTip="A Chinese site, so it is only for Chinese-speaking countries"/>
-                        <CheckBox x:Name="PressCheck" Content="Press" Margin="0,3" IsChecked="True"/>
+                        <TextBlock Text="One person" Style="{StaticResource SectionHeader}"/>
+                        <DockPanel>
+                            <Button x:Name="PersonButton" DockPanel.Dock="Right" Content="Look up" Style="{StaticResource DefaultButton}" Margin="6,0,0,0" IsEnabled="False" Click="Person_Click"/>
+                            <TextBox x:Name="PersonBox" Style="{StaticResource InputBox}" Tag="Name or link" MaxLength="300" TextChanged="Person_TextChanged" KeyDown="Person_KeyDown"
+                                     ToolTip="Finds this creator or press outlet and fills in their fields. The choices below aren't used."/>
+                        </DockPanel>
+                        <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,14,0,0"/>
+                        <TextBlock Text="New people: where" Style="{StaticResource SectionHeader}"/>
+                        <UniformGrid Columns="2">
+                            <CheckBox x:Name="YouTubeCheck" Content="YouTube" Margin="0,3" IsChecked="True"/>
+                            <CheckBox x:Name="TwitchCheck" Content="Twitch" Margin="0,3" IsChecked="True"/>
+                            <CheckBox x:Name="BilibiliCheck" Content="Bilibili" Margin="0,3" ToolTip="A Chinese site, so it is only for Chinese-speaking countries"/>
+                            <CheckBox x:Name="PressCheck" Content="Press" Margin="0,3" IsChecked="True"/>
+                        </UniformGrid>
                         <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="AI web search finds everyone. It takes a few minutes and uses your Claude plan."/>
                         <TextBlock Text="Country" Style="{StaticResource SectionHeader}"/>
                         <ComboBox x:Name="CountryBox" SelectionChanged="Country_Changed"/>
@@ -38,7 +47,7 @@
                         <WrapPanel x:Name="GenrePanel"/>
                         <TextBlock Text="Additional instructions (optional)" Style="{StaticResource SectionHeader}"/>
                         <TextBox x:Name="InstructionsBox" Style="{StaticResource Multiline}" Height="84" MaxLength="2000" LostFocus="Instructions_LostFocus" TextChanged="Instructions_TextChanged"/>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="The AI follows these in every search for this game. For example: Only creators active in the last 3 months. Skip VTubers."/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="The AI follows these when it looks for new people for this game. For example: Only creators active in the last 3 months. Skip VTubers."/>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
@@ -110,6 +119,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="Email" Width="180" Binding="{Binding C.Contact.Email}" CellStyle="{StaticResource EmailCell}"/>
+                        <DataGridTextColumn Header="Other Links" Width="180" Binding="{Binding C.Contact.OtherLinks}" ElementStyle="{StaticResource CellText}"/>
                         <DataGridTextColumn Header="To check" Width="260" Binding="{Binding C.Check}" ElementStyle="{StaticResource CellText}"/>
                     </DataGrid.Columns>
                 </DataGrid>

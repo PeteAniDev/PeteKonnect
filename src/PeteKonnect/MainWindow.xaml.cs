@@ -156,6 +156,7 @@ public partial class MainWindow : Window
         if (_options.Tab == "templates") _emails.ShowTemplates();
         await _app.UpdateLanguagesAsync();
         if (_options.Find is string places) await _find.RunAsync(places, _options.Country);
+        if (_options.Person is string who) await _find.RunPersonAsync(who);
         FrameworkElement picture = RootGrid;
         Window? dialog = _options.Dialog switch { "settings" => new SettingsWindow(_app), "game" => GameWindow.Preview(_app), "keys" when row is not null => new ContactKeysWindow(_app, row), _ => null };
         if (dialog is not null)

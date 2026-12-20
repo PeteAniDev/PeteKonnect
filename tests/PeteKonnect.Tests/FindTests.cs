@@ -211,6 +211,69 @@ public class FindTests
         Assert.Equal(("https://www.youtube.com/@same", Rating.High, "High", "Aaaa - https://www.youtube.com/watch?v=aaaaaaaaaaa\nCccc - https://www.youtube.com/watch?v=ccccccccccc"), (c.Contact.PrimaryMedia, c.Coverability, c.Contact.Notes, c.Contact.SimilarCovered));
     }
 
+    static string Person(string name, string url, string type = "YouTube", string email = "", string page = "", string links = "", string covered = "", string audience = "Low") => $$"""
+        {"name":"{{name}}","url":"{{url}}","type":"{{type}}","other_links":[{{links}}],"email":"{{email}}","email_page":"{{page}}","country":"japan","language":"Japanese","followers":"61K","covered":[{{covered}}],"audience":"{{audience}}","coverability":"High","note":"Covers idle games"}
+        """;
+
+    [Fact]
+    public async Task One_person_is_looked_up_and_only_confirmed_fields_are_filled()
+    {
+        var web = new FakeWeb(r => r.RequestUri!.Host switch
+        {
+            "cub.example.com" => (HttpStatusCode.OK, "Business: cub@example.com"),
+            "blog.example.com" => (HttpStatusCode.OK, "I like Peglin"),
+            var h when h.Contains("youtube") || h.Contains("twitch") => throw new Exception("the platforms may not be opened"),
+            _ => (HttpStatusCode.NotFound, ""),
+        });
+        var ai = new FakeAi($$"""
+            {"people":[{{Person("Idle Cub", "https://www.youtube.com/@idlecub/videos", "YouTube", "cub@example.com", "https://cub.example.com", "\"https://www.twitch.tv/idlecub\",\"not a link\",\"https://youtube.com/@IdleCub\"",
+                """{"game":"Chillquarium","url":"https://youtu.be/dQw4w9WgXcQ"},{"game":"Peglin","url":"https://blog.example.com/1"},{"game":"Minecraft","url":"https://blog.example.com/1"}""")}},
+             {{Person("Cub Two", "https://www.twitch.tv/cubtwo", "Twitch", "two@example.com", "https://www.twitch.tv/cubtwo/about")}},{{Person("No address", "")}}]}
+            """);
+        var game = new Game { Name = "X", SimilarGames = "Chillquarium", SearchInstructions = "Skip everyone" };
+        var known = new Contact { Name = "Cub", PrimaryMedia = "https://old.example.com", Email = "private@example.com" };
+        var result = await new Finder(null, null, ai, new(web), new()).FindPersonAsync(game, " Idle\nCub ", known, null, Now, default);
+        Assert.Empty(result.Problems);
+        Assert.Equal(["Idle Cub", "Cub Two"], result.Candidates.Select(c => c.Contact.Name));
+        var (a, b) = (result.Candidates[0], result.Candidates[1]);
+        Assert.Equal(("https://www.youtube.com/@idlecub", "cub@example.com", ContactType.YouTube, "Japan", "Japanese", "https://www.twitch.tv/idlecub"), (a.Contact.PrimaryMedia, a.Contact.Email, a.Contact.Type, a.Contact.Country, a.Contact.Language, a.Contact.OtherLinks));
+        Assert.Equal("Chillquarium - https://www.youtube.com/watch?v=dQw4w9WgXcQ\nPeglin - https://blog.example.com/1", a.Contact.SimilarCovered);
+        Assert.Contains("61K", a.Check);
+        Assert.Null(a.Contact.Followers);
+        Assert.Equal("", b.Contact.Email);
+        Assert.Contains("two@example.com", b.Check);
+        var prompt = Assert.Single(ai.Prompts);
+        Assert.Contains("curator: Idle Cub", prompt);
+        Assert.Contains("https://old.example.com", prompt);
+        Assert.DoesNotContain("private@example.com", prompt); // addresses in the list never go to the AI
+        Assert.DoesNotContain("Skip everyone", prompt); // those are for finding new people
+    }
+
+    [Fact]
+    public async Task One_person_gets_real_numbers_with_a_key_and_a_warning_for_another_link()
+    {
+        var ai = new FakeAi($$"""{"people":[{{Person("Idle Cub", "https://www.youtube.com/@idlecub")}}]}""");
+        var c = Assert.Single((await Make(new FakeWeb(YouTube), ai).FindPersonAsync(Plinko, "youtube.com/@someoneelse", null, null, Now, default)).Candidates);
+        Assert.Equal((61000, 60000, Now, false), (c.Contact.Followers, c.Contact.AverageViews, c.Contact.StatsUpdated, c.Contact.AudienceEstimated));
+        Assert.Equal(new AudienceRules().Rate(ContactType.YouTube, 61000, 60000), c.Contact.Audience);
+        Assert.Contains("isn't the link you typed", c.Check);
+
+        var press = new FakeAi($$"""{"people":[{{Person("Site", "https://site.example.com/", "Press")}}]}""");
+        var site = Assert.Single((await Make(new FakeWeb(_ => (HttpStatusCode.OK, "hi")), press).FindPersonAsync(Plinko, "Site", null, null, Now, default)).Candidates);
+        Assert.Equal((ContactType.Press, "https://site.example.com/"), (site.Contact.Type, site.Contact.PrimaryMedia));
+    }
+
+    [Fact]
+    public void A_person_typed_from_the_list_fills_that_contact_even_under_another_name()
+    {
+        using var s = new Scratch();
+        var known = s.Add("Cub", "", "");
+        var c = new Candidate { KnownId = known.Id, Contact = new() { Name = "Idle Cub", PrimaryMedia = "https://youtube.com/@idlecub", Email = "cub@example.com" } };
+        Assert.Equal((0, 1), CandidateSaver.Save(s.Db, s.Game.Id, [c]));
+        var only = Assert.Single(s.Db.Contacts());
+        Assert.Equal(("Cub", "https://youtube.com/@idlecub", "cub@example.com"), (only.Name, only.PrimaryMedia, only.Email));
+    }
+
     [Fact]
     public async Task Additional_instructions_reach_every_web_search()
     {

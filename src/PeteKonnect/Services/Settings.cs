@@ -64,7 +64,7 @@ sealed class ProtectedText : JsonConverter<string>
 /// <summary>
 /// Command line: <c>--data FOLDER</c> keeps the database and settings in another folder.
 /// For automated checks, <c>--snapshot out.png [--tab list|find|keys|emails|templates] [--size 1500x860] [--view NAME] [--contact NAME] [--dialog settings|game|keys]
-/// [--find youtube,twitch,bilibili,press] [--country NAME]</c> draws the window off-screen and quits.
+/// [--find youtube,twitch,bilibili,press] [--country NAME] [--person NAME]</c> draws the window off-screen and quits.
 /// </summary>
 public sealed class StartupOptions
 {
@@ -77,6 +77,7 @@ public sealed class StartupOptions
     public string? Dialog { get; private set; }
     public string? Find { get; private set; }
     public string? Country { get; private set; }
+    public string? Person { get; private set; }
     public int Width { get; private set; } = 1500;
     public int Height { get; private set; } = 860;
 
@@ -97,6 +98,7 @@ public sealed class StartupOptions
                 case "--dialog": o.Dialog = Next(); break;
                 case "--find": o.Find = Next(); break;
                 case "--country": o.Country = Next(); break;
+                case "--person": o.Person = Next(); break;
                 case "--size":
                     var size = Next().Split('x');
                     if (size.Length == 2 && int.TryParse(size[0], out var w) && int.TryParse(size[1], out var h)) (o.Width, o.Height) = (w, h);

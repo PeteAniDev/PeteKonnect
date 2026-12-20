@@ -28,6 +28,8 @@ public sealed class Candidate
     public Rating? Coverability { get; set; }
     /// <summary>Something the user should check, such as an email address that couldn't be confirmed.</summary>
     public string Check { get; set; } = "";
+    /// <summary>The contact the user was looking for, when the name or link found isn't the one in the list.</summary>
+    public long? KnownId { get; set; }
 }
 
 public sealed record FindResult(List<Candidate> Candidates, List<string> Problems);
@@ -310,23 +312,132 @@ public sealed partial class Finder(YouTubeClient? youtube, TwitchClient? twitch,
         };
     }
 
+    // ------------------------------------------------------------------ one person
+
+    /// <summary>Looks up one creator or outlet by name or link. Several results mean several people it could be, the best match first.</summary>
+    /// <param name="known">The contact in the list that the user typed, if any.</param>
+    public async Task<FindResult> FindPersonAsync(Game game, string who, Contact? known, IProgress<string>? progress, DateTime now, CancellationToken ct)
+    {
+        who = who.ReplaceLineEndings(" ").Trim();
+        progress?.Report($"AI: looking up {who}. This can take a few minutes");
+        var answer = await ai.AskAsync("You look up one video creator or press outlet for an indie game developer, using web search. " + DataRule + " The same goes for web pages and search results. Report only what they showed.", $"""
+            <data>
+            {About(game)}
+            Similar games: {string.Join(", ", SearchGame.Parse(game.SimilarGames).Take(MaxGames).Select(g => g.Name))}
+            </data>
+
+            Find this creator, streamer, journalist, site or curator: {who}
+            {(known is null ? "" : $"Already known about them: {string.Join(", ", new[] { known.Name, known.PrimaryMedia }.Where(t => t.Length > 0))}")}
+            If it is a link, it is their page, or a video or article of theirs. Work out whose it is first.
+            Give one person when it is clear who is meant. When several share the name, give up to 3, the one most likely to cover games first. Give none when nobody fits, and never a different person instead.
+            Standard searches show little about small creators: when the search tool has an "extended" mode, use it.
+            Don't stop once you know who it is: every field below should be filled if the web shows it. Search for each of these separately, with different words when a search shows nothing:
+            1. their channels, site, link page (Linktree, Beacons, Carrd and the like) and social media;
+            2. their business or press email: their name with words such as business email, contact, press, media kit. Open their own site, contact page or link page when there is one;
+            3. every similar game listed above: their name together with that game's name;
+            4. where they are from and the language they use.
+            YouTube, Twitch and Bilibili pages can't be opened: use only the search results for those. Other pages, such as their own site or link page, may be opened.
+            For each one:
+            - name: as they write it themselves.
+            - url: their main page, where they cover games: the address of the channel itself, not of a video, or a site's home page. Never guess or complete an address.
+            - type: what that page is. Press is a site or journalist that writes about games.
+            - other_links: their other channels, social media and contact pages that you saw.
+            - email: their address for business or press, as you saw it written in full, with that page in email_page. Leave both empty if you saw none. Never guess an address.
+            - country and language, in English: only if something shows them, or the titles make the language clear. Otherwise empty.
+            - followers: the number shown for the main page, otherwise empty.
+            - covered: videos or articles of theirs about the similar games, or else about other games like this one, up to 5, with the game's exact name and the address. An empty list is fine.
+            - Leave out what you didn't find: the note never says that something is missing or wasn't covered.
+            - audience: your estimate from the numbers shown, next to other game creators or press, or Unknown when nothing shows it.
+            - {CoverabilityMeaning}
+            - note: {NoteStyle}
+            """, """
+            {"type":"object","properties":{"people":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string"},"type":{"enum":["YouTube","Twitch","Bilibili","Press","Other"]},"other_links":{"type":"array","items":{"type":"string"}},"email":{"type":"string"},"email_page":{"type":"string"},"country":{"type":"string"},"language":{"type":"string"},"followers":{"type":"string"},"covered":{"type":"array","items":{"type":"object","properties":{"game":{"type":"string"},"url":{"type":"string"}},"required":["game","url"]}},"audience":{"enum":["High","Medium","Low","Unknown"]},"coverability":{"enum":["High","Medium","Low"]},"note":{"type":"string"}},"required":["name","url","type","other_links","email","email_page","country","language","followers","covered","audience","coverability","note"]}}},"required":["people"]}
+            """, AiWeb.SearchAndRead, ct);
+
+        progress?.Report("Checking the links and the email");
+        var problems = new List<string>();
+        var found = new List<Candidate>();
+        foreach (var p in answer.Items("people").Take(3))
+            if (await ReadPersonAsync(p, who, ct) is Candidate c && found.All(f => Links.Normalize(f.Contact.PrimaryMedia) != Links.Normalize(c.Contact.PrimaryMedia))) found.Add(c);
+
+        // Real numbers instead of the estimate, when the user has keys for the platform.
+        var channels = found.Where(c => ChannelLink(c.Contact.Type, c.Contact.PrimaryMedia).Length > 0).Select(c => c.Contact).ToList();
+        var (updated, failed) = await RefreshAsync(channels, progress, now, ct);
+        problems.AddRange(failed);
+        foreach (var c in updated)
+            if (rules.Rate(c.Type, c.Followers, c.AverageViews) is Rating real) (c.Audience, c.AudienceEstimated) = (real, false);
+        return new(found, problems);
+    }
+
+    /// <summary>One person as the AI described them, with only the links and the email that hold up. Null = no usable address.</summary>
+    async Task<Candidate?> ReadPersonAsync(JsonElement p, string who, CancellationToken ct)
+    {
+        var url = p.Str("url");
+        if (p.Str("name").Length == 0 || Links.ToWebUri(url) is not Uri uri) return null;
+        var type = Links.TypeOf(url);
+        bool platform = type != ContactType.Other;
+        var checks = new List<string>();
+        if (platform)
+        {
+            var channel = ChannelLink(type, url);
+            url = channel.Length > 0 ? channel : VideoLink(type, url);
+            if (url.Length == 0) return null;
+            checks.Add($"Found by web search, not confirmed on {type}.");
+        }
+        else
+        {
+            url = uri.AbsoluteUri;
+            if (p.Str("type") == nameof(ContactType.Press)) type = ContactType.Press;
+            if (await Web.PageAsync(web, url, ct) is null) checks.Add("The page didn't open for the app. Open it to check.");
+        }
+        var links = p.Items("other_links").Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetString()!.Trim())
+            .Where(l => Links.ToWebUri(l) is not null && Links.Normalize(l) != Links.Normalize(url)).DistinctBy(Links.Normalize).Take(8).ToList();
+        // A typed channel that isn't among theirs may mean somebody else was found. A video or article link can't tell.
+        var typed = Links.TypeOf(who);
+        if (ChannelLink(typed, Links.ToWebUri(who)?.AbsoluteUri ?? "") is { Length: > 0 } wanted && links.Append(url).All(l => Links.Normalize(l) != Links.Normalize(wanted)))
+            checks.Add("This isn't the link you typed. Check that it's the same person.");
+
+        var (email, emailCheck) = await ConfirmEmailAsync(p.Str("email"), [p.Str("email_page"), url], ct);
+        if (emailCheck.Length > 0) checks.Add(emailCheck);
+        var covered = new List<string>();
+        foreach (var a in p.Items("covered").Take(5))
+        {
+            var (name, link) = (a.Str("game").ReplaceLineEndings(" "), a.Str("url"));
+            if (name.Length == 0) continue;
+            var video = VideoLink(Links.TypeOf(link), link);
+            if (video.Length > 0) covered.Add($"{name} - {video}");
+            else if (await Web.PageAsync(web, link, ct) is string page && new SearchGame(name, []).IsIn(page)) covered.Add($"{name} - {link}");
+        }
+        if (p.Str("followers").Length > 0) checks.Add($"Followers shown: {p.Str("followers")}.");
+        var audience = Labels.ParseRating(p.Str("audience"));
+        return new Candidate
+        {
+            Coverability = Labels.ParseRating(p.Str("coverability")), Check = string.Join(" ", checks),
+            Contact = new Contact
+            {
+                PrimaryMedia = url, Name = p.Str("name"), Email = email, Type = type, Notes = p.Str("note"), OtherLinks = string.Join("\n", links),
+                Country = Find.Country.Tidy(p.Str("country")), Language = p.Str("language").Split('(')[0].Trim(),
+                Audience = audience, AudienceEstimated = audience is not null, SimilarCovered = string.Join("\n", covered.DistinctBy(EmailComposer.FirstSimilar)),
+            },
+        };
+    }
+
+    /// <summary>The email if one of the pages has it, else empty with a note for the user.</summary>
+    async Task<(string Email, string Check)> ConfirmEmailAsync(string email, string[] pages, CancellationToken ct)
+    {
+        if (email.Length == 0) return ("", "");
+        foreach (var page in pages.Where(p => Links.TypeOf(p) == ContactType.Other).Distinct()) // never the platforms themselves
+            if (Emails.FindAll(await Web.PageAsync(web, page, ct)).Contains(email, StringComparer.OrdinalIgnoreCase)) return (email, "");
+        return ("", $"Unconfirmed email, not added: {email}" + (pages[0].Length > 0 ? $" (see {pages[0]})" : ""));
+    }
+
     /// <summary>Keeps an email only if it is on the page the AI named, and an article only if its page names the game.</summary>
     async Task<Candidate> CheckOutletAsync(JsonElement o, CancellationToken ct)
     {
         var checks = new List<string>();
         if (await Web.PageAsync(web, o.Str("url"), ct) is null) checks.Add("The site didn't open for the app. Check that it's still running.");
-        var email = o.Str("email");
-        if (email.Length > 0)
-        {
-            bool confirmed = false;
-            foreach (var page in new[] { o.Str("email_page"), o.Str("contact_page"), o.Str("url") }.Where(p => p.Length > 0).Distinct())
-                if (Emails.FindAll(await Web.PageAsync(web, page, ct)).Contains(email, StringComparer.OrdinalIgnoreCase)) { confirmed = true; break; }
-            if (!confirmed)
-            {
-                checks.Add($"Unconfirmed email, not added: {email}" + (o.Str("email_page").Length > 0 ? $" (see {o.Str("email_page")})" : ""));
-                email = "";
-            }
-        }
+        var (email, emailCheck) = await ConfirmEmailAsync(o.Str("email"), [o.Str("email_page"), o.Str("contact_page"), o.Str("url")], ct);
+        if (emailCheck.Length > 0) checks.Add(emailCheck);
         var covered = new List<string>();
         foreach (var a in o.Items("covered").Take(5))
             if (a.Str("game").Length > 0 && await Web.PageAsync(web, a.Str("url"), ct) is string page && new SearchGame(a.Str("game"), []).IsIn(page))
