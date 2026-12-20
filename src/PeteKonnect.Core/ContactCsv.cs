@@ -18,7 +18,7 @@ public static class ContactCsv
     static readonly string[] Headers =
     {
         "Primary Media", "Name", "Email", "Audience", "Coverability", "Notes", "Contact Status", "Steam Keys",
-        "Type", "Country", "Language", "Other Links", "Followers", "Average Views", "Last Active", "Similar Games Covered",
+        "Priority", "Type", "Country", "Language", "Other Links", "Followers", "Average Views", "Last Active", "Similar Games Covered",
         "Last Contacted", "Follow-up Date", "Coverage Link",
     };
 
@@ -102,6 +102,7 @@ public static class ContactCsv
         changed = false;
         if (!outreach.TryGetValue(contact.Id, out var o)) outreach[contact.Id] = o = new Outreach { GameId = gameId, ContactId = contact.Id };
         o.Coverability = FillValue(o.Coverability, row.Rating("Coverability"));
+        o.Priority = FillValue(o.Priority, row.Rating("Priority"));
         o.LastContacted = FillValue(o.LastContacted, row.Date("Last Contacted"));
         o.FollowUp = FillValue(o.FollowUp, row.Date("Follow-up Date"));
         o.CoverageLink = Fill(o.CoverageLink, row["Coverage Link"]);
@@ -199,7 +200,7 @@ public static class ContactCsv
         {
             var o = outreach.GetValueOrDefault(c.Id) ?? new Outreach();
             Line(sb, [c.PrimaryMedia, c.Name, c.Email, Labels.Of(c.Audience), Labels.Of(o.Coverability), c.Notes, Labels.Of(o.Status), string.Join("\n", keys[c.Id]),
-                c.Type.ToString(), c.Country, c.Language, c.OtherLinks, Number(c.Followers), Number(c.AverageViews),
+                Labels.Of(o.Priority), c.Type.ToString(), c.Country, c.Language, c.OtherLinks, Number(c.Followers), Number(c.AverageViews),
                 Iso(c.LastActive), c.SimilarCovered, Iso(o.LastContacted), Iso(o.FollowUp), o.CoverageLink]);
         }
         return sb.ToString();

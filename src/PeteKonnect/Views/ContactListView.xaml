@@ -25,6 +25,7 @@
                     <c:FilterDropdown x:Name="LanguageFilter" Caption="Language" Margin="0,0,6,0"/>
                     <c:FilterDropdown x:Name="AudienceFilter" Caption="Audience" Margin="0,0,6,0"/>
                     <c:FilterDropdown x:Name="CoverabilityFilter" Caption="Coverability" Margin="0,0,6,0"/>
+                    <c:FilterDropdown x:Name="PriorityFilter" Caption="Priority" Margin="0,0,6,0"/>
                     <ToggleButton x:Name="DueToggle" Content="Follow-up due" Style="{StaticResource DefaultButton}" Margin="0,0,8,0" Click="Due_Click"/>
                     <Button x:Name="ClearButton" Content="Clear filters" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Click="Clear_Click"/>
                 </WrapPanel>
@@ -56,6 +57,7 @@
                         <MenuItem Header="_Copy email address" Click="CopyEmail_Click"/>
                         <Separator/>
                         <MenuItem x:Name="SetStatusMenu" Header="Set _status"/>
+                        <MenuItem x:Name="SetPriorityMenu" Header="Set _priority"/>
                         <MenuItem Header="_Update numbers" Click="Refresh_Click"/>
                         <Separator/>
                         <MenuItem Header="_Delete…" Click="Delete_Click"/>
@@ -129,6 +131,11 @@
                     </DataGridTemplateColumn>
 
                     <!-- extra columns: each can be hidden -->
+                    <DataGridTemplateColumn Header="Priority" Width="100" SortMemberPath="PriorityOrder" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.RatingOptions}" SelectedItem="{Binding Priority, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="Type" Width="106" SortMemberPath="Type" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate><ComboBox Style="{StaticResource PillCombo}" ItemsSource="{x:Static s:ContactRow.TypeOptions}" SelectedItem="{Binding Type, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate>

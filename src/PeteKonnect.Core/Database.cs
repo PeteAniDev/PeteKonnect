@@ -26,7 +26,7 @@ public sealed class Database : IDisposable
     void Migrate()
     {
         long version = Count("PRAGMA user_version");
-        if (version > 3) throw new InvalidOperationException("This database was made by a newer PeteKonnect. Update the app to open it.");
+        if (version > 4) throw new InvalidOperationException("This database was made by a newer PeteKonnect. Update the app to open it.");
         if (version == 0) InTransaction(() => Run("""
             CREATE TABLE games (
                 id INTEGER PRIMARY KEY, name TEXT NOT NULL, steam_app_id INTEGER, store_url TEXT NOT NULL DEFAULT '',
@@ -54,6 +54,7 @@ public sealed class Database : IDisposable
             """));
         if (version < 2) InTransaction(() => Run("ALTER TABLE games ADD COLUMN languages TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2;"));
         if (version < 3) InTransaction(() => Run("ALTER TABLE games ADD COLUMN search_instructions TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 3;"));
+        if (version < 4) InTransaction(() => Run("ALTER TABLE outreach ADD COLUMN priority TEXT; PRAGMA user_version = 4;"));
     }
 
     /// <summary>Runs several changes as one: either all are saved or none.</summary>
@@ -158,16 +159,16 @@ public sealed class Database : IDisposable
 
     public Dictionary<long, Outreach> OutreachFor(long gameId) => Query("SELECT * FROM outreach WHERE game_id=$g", r => new Outreach
     {
-        GameId = gameId, ContactId = r.Long("contact_id"), Coverability = r.EnumOrNull<Rating>("coverability"),
+        GameId = gameId, ContactId = r.Long("contact_id"), Coverability = r.EnumOrNull<Rating>("coverability"), Priority = r.EnumOrNull<Rating>("priority"),
         Status = r.EnumOrNull<ContactStatus>("status") ?? ContactStatus.HaventContacted, LastContacted = r.DateOrNull("last_contacted"),
         FollowUp = r.DateOrNull("follow_up"), CoverageLink = r.Text("coverage_link"),
     }, ("$g", gameId)).ToDictionary(o => o.ContactId);
 
     public void Save(Outreach o) => Run("""
-        INSERT INTO outreach (game_id, contact_id, coverability, status, last_contacted, follow_up, coverage_link)
-        VALUES ($g, $c, $cover, $status, $last, $follow, $link)
-        ON CONFLICT (game_id, contact_id) DO UPDATE SET coverability=$cover, status=$status, last_contacted=$last, follow_up=$follow, coverage_link=$link
-        """, ("$g", o.GameId), ("$c", o.ContactId), ("$cover", o.Coverability?.ToString()), ("$status", o.Status.ToString()),
+        INSERT INTO outreach (game_id, contact_id, coverability, priority, status, last_contacted, follow_up, coverage_link)
+        VALUES ($g, $c, $cover, $priority, $status, $last, $follow, $link)
+        ON CONFLICT (game_id, contact_id) DO UPDATE SET coverability=$cover, priority=$priority, status=$status, last_contacted=$last, follow_up=$follow, coverage_link=$link
+        """, ("$g", o.GameId), ("$c", o.ContactId), ("$cover", o.Coverability?.ToString()), ("$priority", o.Priority?.ToString()), ("$status", o.Status.ToString()),
         ("$last", Text(o.LastContacted)), ("$follow", Text(o.FollowUp)), ("$link", o.CoverageLink));
 
     // ------------------------------------------------------------------ keys

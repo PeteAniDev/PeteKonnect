@@ -1,6 +1,6 @@
 namespace PeteKonnect.Core;
 
-/// <summary>High, Medium or Low: used for both Audience and Coverability. Null means not rated yet.</summary>
+/// <summary>High, Medium or Low: used for Audience, Coverability and Priority. Null means not rated yet.</summary>
 public enum Rating { Low, Medium, High }
 
 /// <summary>In the order a contact moves through them.</summary>
@@ -100,6 +100,8 @@ public sealed class Outreach
     public long GameId { get; set; }
     public long ContactId { get; set; }
     public Rating? Coverability { get; set; }
+    /// <summary>How important this contact is to the user. Only the user sets it.</summary>
+    public Rating? Priority { get; set; }
     public ContactStatus Status { get; set; }
     public DateOnly? LastContacted { get; set; }
     public DateOnly? FollowUp { get; set; }
@@ -148,6 +150,7 @@ public sealed class ListFilter
     public HashSet<string> Languages { get; set; } = new();
     public HashSet<string> Audience { get; set; } = new();
     public HashSet<string> Coverability { get; set; } = new();
+    public HashSet<string> Priority { get; set; } = new();
     public HashSet<string> Statuses { get; set; } = new();
     public bool DueOnly { get; set; }
 
@@ -156,7 +159,7 @@ public sealed class ListFilter
         if (DueOnly && !IsDue(o, today)) return false;
         if (!Has(Types, c.Type.ToString()) || !Has(Countries, c.Country) || !Has(Languages, c.Language)
             || !Has(Audience, Labels.Of(c.Audience)) || !Has(Coverability, Labels.Of(o.Coverability))
-            || !Has(Statuses, Labels.Of(o.Status))) return false;
+            || !Has(Priority, Labels.Of(o.Priority)) || !Has(Statuses, Labels.Of(o.Status))) return false;
         // Every word must be found somewhere in the row.
         foreach (var word in Search.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             if (!new[] { c.Name, c.Email, c.PrimaryMedia, c.Notes, c.Country, c.Language, c.SimilarCovered, c.OtherLinks }
@@ -171,7 +174,7 @@ public sealed class ListFilter
     public ListFilter Clone() => new()
     {
         Search = Search, DueOnly = DueOnly, Types = new(Types), Countries = new(Countries), Languages = new(Languages),
-        Audience = new(Audience), Coverability = new(Coverability), Statuses = new(Statuses),
+        Audience = new(Audience), Coverability = new(Coverability), Priority = new(Priority), Statuses = new(Statuses),
     };
 
     static bool Has(HashSet<string> set, string value) =>

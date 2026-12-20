@@ -202,6 +202,7 @@ public sealed class ContactRow(AppState app, Contact contact, Outreach outreach,
     public string LastActive { get => Iso(contact.LastActive); set => PutDate(contact.LastActive, value, v => contact.LastActive = v, SaveContact); }
 
     public string Coverability { get => Labels.Of(outreach.Coverability); set { if (value is not null) Put(Coverability, value, v => outreach.Coverability = Labels.ParseRating(v), SaveOutreach); } }
+    public string Priority { get => Labels.Of(outreach.Priority); set { if (value is not null) Put(Priority, value, v => outreach.Priority = Labels.ParseRating(v), SaveOutreach); } }
     public string Status { get => Labels.Of(outreach.Status); set { if (Labels.ParseStatus(value) is ContactStatus s) Put(Status, value, _ => outreach.Status = s, SaveOutreach); } }
     public string LastContacted { get => Iso(outreach.LastContacted); set => PutDate(outreach.LastContacted, value, v => outreach.LastContacted = v, SaveOutreach); }
     public string FollowUp { get => Iso(outreach.FollowUp); set => PutDate(outreach.FollowUp, value, v => outreach.FollowUp = v, SaveOutreach); }
@@ -213,6 +214,8 @@ public sealed class ContactRow(AppState app, Contact contact, Outreach outreach,
     // For sorting: by meaning, not by letter.
     public int AudienceOrder => (int?)contact.Audience ?? -1;
     public int CoverabilityOrder => (int?)outreach.Coverability ?? -1;
+    /// <summary>High first, not set last, so one click on the header puts the most important contacts on top.</summary>
+    public int PriorityOrder => outreach.Priority is Rating p ? Rating.High - p : 3;
     public int StatusOrder => (int)outreach.Status;
     public long FollowersOrder => contact.Followers ?? -1;
     public long ViewsOrder => contact.AverageViews ?? -1;

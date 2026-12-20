@@ -139,7 +139,7 @@ public class CsvTests
         c.Followers = 1200; c.LastActive = new(2026, 12, 1); c.SimilarCovered = "A - https://a.com/1\nB - https://a.com/2"; c.Type = ContactType.Press;
         s.Db.Save(c);
         s.Db.AssignNextKeys(s.Game.Id, c.Id, 2, Scratch.Now);
-        s.Db.Save(new Outreach { GameId = s.Game.Id, ContactId = c.Id, Status = ContactStatus.Replied, FollowUp = new(2026, 12, 24) });
+        s.Db.Save(new Outreach { GameId = s.Game.Id, ContactId = c.Id, Status = ContactStatus.Replied, Priority = Rating.High, FollowUp = new(2026, 12, 24) });
         var csv = ContactCsv.Export(s.Db, s.Game.Id, s.Db.Contacts());
         Assert.Contains("\"'=HYPERLINK", csv);
 
@@ -150,6 +150,7 @@ public class CsvTests
         var back = other.Db.Contacts()[0];
         Assert.Equal((c.Name, c.Followers, c.LastActive, c.SimilarCovered, c.Type), (back.Name, back.Followers, back.LastActive, back.SimilarCovered, back.Type));
         Assert.Equal((ContactStatus.Replied, new DateOnly(2026, 12, 24)), (other.Db.OutreachFor(other.Game.Id)[back.Id].Status, other.Db.OutreachFor(other.Game.Id)[back.Id].FollowUp));
+        Assert.Equal(Rating.High, other.Db.OutreachFor(other.Game.Id)[back.Id].Priority);
     }
 
     [Fact]
@@ -251,6 +252,9 @@ public class DataTests
         Assert.False(f.Matches(new() { Country = "Japan" }, new(), today));
         Assert.False(f.Matches(new() { Country = "France", Notes = "press" }, new(), today));
         Assert.True(new ListFilter { Audience = [ListFilter.Blank] }.Matches(new(), new(), today));
+        var important = new ListFilter { Priority = ["High"] }.Clone();
+        Assert.True(important.Matches(new(), new() { Priority = Rating.High }, today));
+        Assert.False(important.Matches(new(), new(), today));
         var due = new ListFilter { DueOnly = true };
         Assert.True(due.Matches(new(), new() { FollowUp = today }, today));
         Assert.False(due.Matches(new(), new() { FollowUp = today, Status = ContactStatus.Replied }, today));
@@ -261,13 +265,14 @@ public class DataTests
     public void A_database_of_the_first_version_is_updated_without_loss()
     {
         using var s = new Scratch();
-        s.Add("A");
+        var a = s.Add("A");
+        s.Db.Save(new Outreach { GameId = s.Game.Id, ContactId = a.Id, Status = ContactStatus.Contacted });
         s.Db.Dispose();
         using (var old = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={s.Db.FilePath};Pooling=False"))
         {
             old.Open();
             using var cmd = old.CreateCommand();
-            cmd.CommandText = "ALTER TABLE games DROP COLUMN languages; ALTER TABLE games DROP COLUMN search_instructions; PRAGMA user_version = 1;";
+            cmd.CommandText = "ALTER TABLE games DROP COLUMN languages; ALTER TABLE games DROP COLUMN search_instructions; ALTER TABLE outreach DROP COLUMN priority; PRAGMA user_version = 1;";
             cmd.ExecuteNonQuery();
         }
         using (var db = new Database(s.Db.FilePath))
@@ -277,9 +282,14 @@ public class DataTests
             Assert.Equal(("Desktop Plinko", ""), (game.Name, game.Languages));
             (game.Languages, game.SearchInstructions) = ("English, Japanese", "Skip VTubers\nOnly active ones");
             db.Save(game);
+            var o = db.OutreachFor(game.Id)[a.Id];
+            Assert.Equal((ContactStatus.Contacted, null), (o.Status, o.Priority));
+            o.Priority = Rating.Medium;
+            db.Save(o);
         }
         using var again = new Database(s.Db.FilePath);
         Assert.Equal(("English, Japanese", "Skip VTubers\nOnly active ones"), (again.Games().Single().Languages, again.Games().Single().SearchInstructions));
+        Assert.Equal(Rating.Medium, again.OutreachFor(s.Game.Id)[a.Id].Priority);
     }
 
     [Fact]

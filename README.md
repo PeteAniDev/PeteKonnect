@@ -11,10 +11,11 @@ A Windows app (WPF, .NET 10) for finding creators and press for a Steam game, gi
 | **Keys** | Imports Steam keys from a `.txt` (one per line), and shows who has which key |
 | **Emails** | Fills a template for a contact, and edits the templates. The app never sends anything: copy the email or open it in the mail app, then press **Mark as sent** |
 
-Name, media, email, Audience and notes are shared between games. Coverability, Contact Status, dates, keys and templates belong to one game.
+Name, media, email, Audience and notes are shared between games. Coverability, Priority, Contact Status, dates, keys and templates belong to one game.
 
 ## Rules worth knowing
 
+- **Priority** is High, Medium, Low or blank, and only you set it: in its column, or for several rows with right-click > Set priority. Click the column header to sort High first. Contacts without one come last.
 - **CSV import** adds new contacts and fills blanks. It never overwrites a value that is already in the app. Contacts match by link, then email, then name.
 - **Keys:** a key belongs to one contact. A contact, or a game, that still has keys can't be deleted.
 - **Mark as sent** moves the status to Contacted, Reminder or Extra Reminder (never back, and never from Replied or Covered), sets Last Contacted and the Follow-up Date, and marks the keys found in the text as sent.

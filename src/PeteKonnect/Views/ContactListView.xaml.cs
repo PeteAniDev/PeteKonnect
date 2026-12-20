@@ -36,8 +36,8 @@ public partial class ContactListView : UserControl
         TypeFilter.Options = () => ContactRow.TypeOptions;
         CountryFilter.Options = () => Values(r => r.Country);
         LanguageFilter.Options = () => Values(r => r.Language);
-        AudienceFilter.Options = CoverabilityFilter.Options = () => ["High", "Medium", "Low", ListFilter.Blank];
-        foreach (var f in new[] { StatusFilter, TypeFilter, CountryFilter, LanguageFilter, AudienceFilter, CoverabilityFilter }) f.Changed += ApplyFilter;
+        AudienceFilter.Options = CoverabilityFilter.Options = PriorityFilter.Options = () => ["High", "Medium", "Low", ListFilter.Blank];
+        foreach (var f in new[] { StatusFilter, TypeFilter, CountryFilter, LanguageFilter, AudienceFilter, CoverabilityFilter, PriorityFilter }) f.Changed += ApplyFilter;
 
         var extra = Table.Columns.Skip(FixedColumns).ToList();
         ColumnsDropdown.Options = () => extra.Select(c => (string)c.Header);
@@ -56,6 +56,13 @@ public partial class ContactListView : UserControl
             var item = new MenuItem { Header = status };
             item.Click += (_, _) => { foreach (var r in Selected) r.Status = status; };
             SetStatusMenu.Items.Add(item);
+        }
+
+        foreach (var priority in ContactRow.RatingOptions)
+        {
+            var item = new MenuItem { Header = priority.Length == 0 ? "None" : priority };
+            item.Click += (_, _) => { foreach (var r in Selected) r.Priority = priority; };
+            SetPriorityMenu.Items.Add(item);
         }
 
         LoadViews(null);
@@ -88,6 +95,7 @@ public partial class ContactListView : UserControl
         DueToggle.IsChecked = filter.DueOnly;
         (StatusFilter.Selected, TypeFilter.Selected, CountryFilter.Selected) = (filter.Statuses, filter.Types, filter.Countries);
         (LanguageFilter.Selected, AudienceFilter.Selected, CoverabilityFilter.Selected) = (filter.Languages, filter.Audience, filter.Coverability);
+        PriorityFilter.Selected = filter.Priority;
         _loading = false;
         ApplyFilter();
     }
@@ -114,7 +122,7 @@ public partial class ContactListView : UserControl
     }
 
     static bool Same(ListFilter a, ListFilter b) => a.Search == b.Search && a.DueOnly == b.DueOnly && a.Types.SetEquals(b.Types) && a.Countries.SetEquals(b.Countries)
-        && a.Languages.SetEquals(b.Languages) && a.Audience.SetEquals(b.Audience) && a.Coverability.SetEquals(b.Coverability) && a.Statuses.SetEquals(b.Statuses);
+        && a.Languages.SetEquals(b.Languages) && a.Audience.SetEquals(b.Audience) && a.Coverability.SetEquals(b.Coverability) && a.Priority.SetEquals(b.Priority) && a.Statuses.SetEquals(b.Statuses);
 
     SavedView? CurrentView => (ViewTabs.SelectedItem as ListBoxItem)?.Tag as SavedView;
 
