@@ -39,4 +39,5 @@ Name, media, email, Audience and notes are shared between games. Coverability, P
 - `dotnet test tests\PeteKonnect.Tests` runs the tests. Set `PETEKONNECT_LIVE` to a folder to also run the live ones (real Steam, web and Claude Code).
 - `publish.cmd` builds `dist\PeteKonnect.exe`.
 - `PeteKonnect.exe --data FOLDER` uses another data folder. `--snapshot out.png --tab list|find|keys|emails|templates` draws the window off-screen and quits (more options in `Services\Settings.cs`).
+- `--embed=HWND` opens the window inside another one, without its own window buttons: that is how it becomes a tab of [PeteKToolkit](https://github.com/PeteAniDev/PeteKToolkit) (`Services\Embedding.cs`).
 - The icon is drawn in code: `PeteKonnect.exe --export-icon src\PeteKonnect\PeteKonnect.ico`.

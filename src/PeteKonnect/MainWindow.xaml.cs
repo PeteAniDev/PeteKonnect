@@ -127,6 +127,7 @@ public partial class MainWindow : Window
             (Left, Top, Width, Height) = (-30000, -30000, _options.Width, _options.Height);
             return;
         }
+        if (_options.EmbedIn != 0) { Embedding.Attach(this, _options.EmbedIn); return; }
         var s = _app.Settings;
         if (s.WindowWidth is double w && s.WindowHeight is double h) (Width, Height) = (Math.Max(w, MinWidth), Math.Max(h, MinHeight));
         var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
@@ -140,6 +141,7 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         if (_options.Snapshot is not null) return;
         if (!_emails.KeepOrSaveTemplate()) { e.Cancel = true; return; }
+        if (_options.EmbedIn != 0) { _app.SaveSettings(); return; }
         var s = _app.Settings;
         var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
         (s.WindowLeft, s.WindowTop, s.WindowWidth, s.WindowHeight, s.WindowMaximized) = (bounds.Left, bounds.Top, bounds.Width, bounds.Height, WindowState == WindowState.Maximized);

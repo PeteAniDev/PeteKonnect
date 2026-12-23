@@ -78,12 +78,14 @@ public sealed class StartupOptions
     public string? Find { get; private set; }
     public string? Country { get; private set; }
     public string? Person { get; private set; }
+    /// <summary>--embed=HWND: open inside this window (see <see cref="Embedding"/>).</summary>
+    public nint EmbedIn { get; private set; }
     public int Width { get; private set; } = 1500;
     public int Height { get; private set; } = 860;
 
     public static StartupOptions Parse(string[] args)
     {
-        var o = new StartupOptions();
+        var o = new StartupOptions { EmbedIn = Embedding.ParentFrom(args) };
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : "";
